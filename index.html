@@ -1,0 +1,3356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Ledger — Customer Account Book</title>
+
+  <!-- PWA Meta Tags -->
+  <meta name="theme-color" content="#111827" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Ledger" />
+  <meta name="description" content="Mobile-first Customer Ledger, Due Reminders, TDS & Indian FY Reports" />
+  <link id="pwaManifestLink" rel="manifest" href="" />
+  <link id="pwaAppleIcon" rel="apple-touch-icon" href="" />
+
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+          colors: {
+            ledgerBg: '#F8F9FA',
+            ledgerCard: '#FFFFFF',
+            ledgerText: '#111827',
+            ledgerMuted: '#6B7280',
+            ledgerBorder: '#E5E7EB',
+            credit: '#16A34A',
+            debit: '#DC2626',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Strict Light Theme & Crisp Typography */
+    body {
+      background-color: #F8F9FA;
+      color: #111827;
+      font-family: 'Inter', sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Hide number input spinners */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+
+    /* Smooth modal entrance */
+    @keyframes slideUp {
+      from { transform: translateY(24px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-slide-up {
+      animation: slideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Swipeable Bottom Sheet States */
+    #detailSheetPanel {
+      height: 62dvh;
+      max-height: 100dvh;
+      border-radius: 1.5rem 1.5rem 0 0;
+      transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                  border-radius 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+                  max-width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: height, transform;
+    }
+
+    #detailSheetPanel.sheet-fullscreen {
+      height: 100dvh !important;
+      max-width: 100% !important;
+      border-radius: 0 !important;
+    }
+
+    #detailSheetPanel.sheet-dragging {
+      transition: none !important;
+    }
+
+    @media (min-width: 640px) {
+      #detailSheetPanel {
+        height: 72dvh;
+        max-width: 34rem;
+        border-radius: 1.25rem;
+      }
+      #detailSheetPanel.sheet-fullscreen {
+        height: 100dvh !important;
+        max-width: 48rem !important;
+        border-radius: 0 !important;
+      }
+    }
+
+    /* Subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #D1D5DB;
+      border-radius: 9999px;
+    }
+
+    /* Hide scrollbar for horizontal pill rows on mobile */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Clean A4 Print / Save PDF Styling for Customer Statement */
+    @media print {
+      body * {
+        visibility: hidden !important;
+      }
+      #customerStatementModal,
+      #customerStatementModal * {
+        visibility: visible !important;
+      }
+      #customerStatementModal {
+        position: absolute !important;
+        inset: 0 !important;
+        background: #FFFFFF !important;
+        display: block !important;
+      }
+      #statementModalBackdrop,
+      .no-print {
+        display: none !important;
+      }
+      #statementSheetBox {
+        max-width: 100% !important;
+        max-height: none !important;
+        height: auto !important;
+        border: none !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+      }
+      #statementScrollArea {
+        overflow: visible !important;
+        max-height: none !important;
+        padding: 0 !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#F8F9FA] text-[#111827] pb-28 md:pb-12 selection:bg-gray-900 selection:text-white">
+
+  <!-- ==================== STICKY TOP NAVIGATION BAR ==================== -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E5E7EB]">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6">
+      <div class="h-16 flex items-center justify-between gap-2">
+        <!-- Brand Mark -->
+        <div class="flex items-center gap-2.5 shrink-0">
+          <div class="w-8 h-8 rounded-lg bg-[#111827] text-white flex items-center justify-center shadow-sm">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17h6" />
+            </svg>
+          </div>
+          <h1 id="headerBrandTitle" class="text-lg font-bold tracking-tight text-[#111827]">Ledger</h1>
+        </div>
+
+        <!-- Desktop View Switcher -->
+        <nav class="hidden md:flex items-center bg-[#F8F9FA] p-1 rounded-xl border border-[#E5E7EB]" aria-label="Primary views">
+          <button data-view="home" class="nav-tab-btn px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all bg-[#111827] text-white shadow-sm">
+            Home
+          </button>
+          <button data-view="customers" class="nav-tab-btn px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all text-[#6B7280] hover:text-[#111827]">
+            Customers
+          </button>
+          <button data-view="reminders" class="nav-tab-btn px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all text-[#6B7280] hover:text-[#111827] flex items-center gap-1.5">
+            <span>Reminders</span>
+            <span class="overdue-badge hidden px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-[#DC2626] text-white leading-none">0</span>
+          </button>
+          <button data-view="reports" class="nav-tab-btn px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all text-[#6B7280] hover:text-[#111827]">
+            Reports
+          </button>
+          <button data-view="profile" class="nav-tab-btn px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all text-[#6B7280] hover:text-[#111827]">
+            Profile
+          </button>
+        </nav>
+
+        <!-- Right Header Actions -->
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <!-- Install PWA Quick Button (Shown when installable) -->
+          <button
+            id="headerInstallPwaBtn"
+            type="button"
+            title="Install App"
+            class="hidden items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold hover:bg-indigo-100 transition-colors"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+            </svg>
+            <span>Install</span>
+          </button>
+
+          <!-- Privacy Toggle -->
+          <button
+            id="privacyToggleBtn"
+            type="button"
+            title="Toggle balance visibility"
+            aria-label="Toggle balance visibility"
+            class="p-2.5 rounded-xl text-[#6B7280] hover:text-[#111827] hover:bg-gray-100 transition-colors focus:outline-none"
+          >
+            <svg id="eyeOpenIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            <svg id="eyeClosedIcon" class="w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" />
+            </svg>
+          </button>
+
+          <!-- Reset Data Button -->
+          <button
+            id="openResetModalBtn"
+            type="button"
+            title="Reset or clear data"
+            aria-label="Reset or clear data"
+            class="p-2.5 rounded-xl text-[#6B7280] hover:text-[#DC2626] hover:bg-red-50 transition-colors focus:outline-none"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+            </svg>
+          </button>
+
+          <!-- Desktop "+ Add Customer" Button -->
+          <button
+            id="headerAddCustomerBtn"
+            type="button"
+            class="hidden sm:inline-flex items-center gap-1.5 bg-[#111827] hover:bg-gray-800 active:scale-95 text-white text-sm font-medium px-3.5 py-2.5 rounded-xl shadow-sm transition-all"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+            <span>Add Customer</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Quick Sub-Tabs (Overview / Reminders / Reports) -->
+      <nav id="mobileSubNav" class="md:hidden pb-3 flex items-center gap-1.5" aria-label="Quick views">
+        <button data-view="home" class="sub-tab-btn flex-1 py-1.5 text-xs font-semibold rounded-xl transition-all bg-[#111827] text-white shadow-sm text-center">
+          Overview
+        </button>
+        <button data-view="reminders" class="sub-tab-btn flex-1 py-1.5 text-xs font-semibold rounded-xl transition-all bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] flex items-center justify-center gap-1.5">
+          <span>Reminders</span>
+          <span class="overdue-badge hidden px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-[#DC2626] text-white leading-none">0</span>
+        </button>
+        <button data-view="reports" class="sub-tab-btn flex-1 py-1.5 text-xs font-semibold rounded-xl transition-all bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] text-center">
+          Reports
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT AREA ==================== -->
+  <main class="max-w-5xl mx-auto px-4 sm:px-6 pt-5 space-y-6">
+
+    <!-- ========================================================== -->
+    <!-- VIEW 1: HOME (DASHBOARD OVERVIEW)                          -->
+    <!-- ========================================================== -->
+    <div id="view-home" class="space-y-6">
+
+      <!-- Net Ledger Balance & SVG Trend Chart Card -->
+      <section class="bg-white rounded-2xl border border-[#E5E7EB] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
+        <div class="p-5 sm:p-7">
+          <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">Net Ledger Balance</p>
+              <h2 id="netBalanceDisplay" class="mt-1 text-3xl sm:text-4xl font-bold tracking-tight tabular-nums text-[#111827]">₹0.00</h2>
+            </div>
+            <!-- Total Credit, Total Debit & TDS Badges -->
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-green-50 border border-green-100">
+                <span class="w-2 h-2 rounded-full bg-[#16A34A]"></span>
+                <span class="text-xs font-medium text-[#6B7280]">Credit</span>
+                <span id="totalCreditDisplay" class="text-sm font-semibold text-[#16A34A] tabular-nums">₹0.00</span>
+              </div>
+              <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-red-50 border border-red-100">
+                <span class="w-2 h-2 rounded-full bg-[#DC2626]"></span>
+                <span class="text-xs font-medium text-[#6B7280]">Debit</span>
+                <span id="totalDebitDisplay" class="text-sm font-semibold text-[#DC2626] tabular-nums">₹0.00</span>
+              </div>
+              <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-100">
+                <span class="w-2 h-2 rounded-full bg-indigo-600"></span>
+                <span class="text-xs font-medium text-[#6B7280]">TDS / Co.</span>
+                <span id="totalTdsDisplay" class="text-sm font-semibold text-indigo-700 tabular-nums">₹0.00</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Smooth SVG Trend Chart -->
+          <div class="mt-6 relative h-36 sm:h-44 w-full">
+            <svg id="trendChartSvg" class="w-full h-full overflow-visible" viewBox="0 0 600 160" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="chartAreaGradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop id="gradStopTop" offset="0%" stop-color="#111827" stop-opacity="0.12" />
+                  <stop id="gradStopBottom" offset="100%" stop-color="#111827" stop-opacity="0.00" />
+                </linearGradient>
+              </defs>
+              <line x1="0" y1="30" x2="600" y2="30" stroke="#F3F4F6" stroke-width="1" />
+              <line x1="0" y1="80" x2="600" y2="80" stroke="#F3F4F6" stroke-width="1" stroke-dasharray="4 4" />
+              <line x1="0" y1="130" x2="600" y2="130" stroke="#F3F4F6" stroke-width="1" />
+              <path id="chartAreaPath" d="" fill="url(#chartAreaGradient)" />
+              <path id="chartLinePath" d="" fill="none" stroke="#111827" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+              <circle id="chartEndDot" cx="600" cy="80" r="4.5" fill="#111827" stroke="#FFFFFF" stroke-width="2" />
+            </svg>
+            <div id="chartEmptyHint" class="hidden absolute inset-0 flex items-center justify-center pointer-events-none">
+              <span class="text-xs font-medium text-[#6B7280] bg-white/90 px-3 py-1 rounded-full border border-[#E5E7EB]">
+                Balance trend appears as transactions are recorded
+              </span>
+            </div>
+          </div>
+
+          <!-- Timeframe Selector Pills -->
+          <div class="mt-4 pt-4 border-t border-[#E5E7EB] flex items-center justify-between flex-wrap gap-2">
+            <div id="timeframePills" class="inline-flex items-center bg-[#F8F9FA] p-1 rounded-xl border border-[#E5E7EB] overflow-x-auto no-scrollbar max-w-full">
+              <button data-tf="1D" class="tf-btn px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all text-[#6B7280] hover:text-[#111827]">1D</button>
+              <button data-tf="1W" class="tf-btn px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all text-[#6B7280] hover:text-[#111827]">1W</button>
+              <button data-tf="1M" class="tf-btn px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all text-[#6B7280] hover:text-[#111827]">1M</button>
+              <button data-tf="3M" class="tf-btn px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all text-[#6B7280] hover:text-[#111827]">3M</button>
+              <button data-tf="1Y" class="tf-btn px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all text-[#6B7280] hover:text-[#111827]">1Y</button>
+              <button data-tf="ALL" class="tf-btn px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all bg-[#111827] text-white shadow-sm">ALL</button>
+            </div>
+            <span id="customerCountBadge" class="text-xs font-medium text-[#6B7280]">0 Customers</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Home Quick Actions Row -->
+      <section class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <button type="button" data-view="customers" class="nav-jump-btn p-4 rounded-2xl bg-white border border-[#E5E7EB] shadow-[0_1px_3px_rgba(0,0,0,0.03)] text-left hover:bg-[#F8F9FA] transition-colors">
+          <p class="text-xs font-semibold text-[#6B7280]">All Accounts</p>
+          <p class="mt-1 text-sm font-bold text-[#111827] flex items-center justify-between">
+            <span>View Customers</span>
+            <span class="text-[#6B7280]">&rarr;</span>
+          </p>
+        </button>
+        <button type="button" data-view="reminders" class="nav-jump-btn p-4 rounded-2xl bg-white border border-[#E5E7EB] shadow-[0_1px_3px_rgba(0,0,0,0.03)] text-left hover:bg-[#F8F9FA] transition-colors">
+          <p class="text-xs font-semibold text-[#6B7280]">WhatsApp Alerts</p>
+          <p class="mt-1 text-sm font-bold text-[#DC2626] flex items-center justify-between">
+            <span>Overdue & Dues</span>
+            <span class="text-[#6B7280]">&rarr;</span>
+          </p>
+        </button>
+        <button type="button" data-view="reports" class="nav-jump-btn col-span-2 sm:col-span-1 p-4 rounded-2xl bg-white border border-[#E5E7EB] shadow-[0_1px_3px_rgba(0,0,0,0.03)] text-left hover:bg-[#F8F9FA] transition-colors">
+          <p class="text-xs font-semibold text-[#6B7280]">Indian FY Analytics</p>
+          <p class="mt-1 text-sm font-bold text-[#111827] flex items-center justify-between">
+            <span>Open Reports</span>
+            <span class="text-[#6B7280]">&rarr;</span>
+          </p>
+        </button>
+      </section>
+
+      <!-- Recent Transactions Feed on Home -->
+      <section class="bg-white rounded-2xl border border-[#E5E7EB] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
+        <div class="px-4 sm:px-5 py-4 border-b border-[#E5E7EB] flex items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-semibold text-[#111827]">Recent Transactions</h3>
+            <p class="text-xs text-[#6B7280]">Tap the info icon for full details & remarks</p>
+          </div>
+          <button type="button" data-view="customers" class="nav-jump-btn text-xs font-semibold text-[#111827] hover:underline">
+            All Customers
+          </button>
+        </div>
+        <div id="homeRecentTxList" class="divide-y divide-[#E5E7EB]"></div>
+      </section>
+    </div>
+
+    <!-- ========================================================== -->
+    <!-- VIEW 2: CUSTOMERS DIRECTORY                                -->
+    <!-- ========================================================== -->
+    <div id="view-customers" class="hidden space-y-6">
+      <!-- Customer Directory Card -->
+      <section class="bg-white rounded-2xl border border-[#E5E7EB] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-[#E5E7EB] space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base font-semibold text-[#111827]">Customers</h3>
+              <p class="text-xs text-[#6B7280]">Tap a customer to open ledger & swipe up for full screen</p>
+            </div>
+            <!-- Search Input -->
+            <div class="relative w-full sm:w-72">
+              <svg class="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+              </svg>
+              <input
+                id="searchInput"
+                type="text"
+                placeholder="Search ID, Name, or Mobile..."
+                class="w-full pl-10 pr-4 py-2.5 text-sm bg-[#F8F9FA] border border-[#E5E7EB] rounded-xl text-[#111827] placeholder-[#6B7280] focus:bg-white focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-gray-400 transition-all"
+              />
+            </div>
+          </div>
+
+          <!-- Dashboard Filter Pills -->
+          <div id="dashFilterPills" class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+            <button data-filter="all" class="dash-filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#111827] text-white transition-all whitespace-nowrap">All</button>
+            <button data-filter="overdue" class="dash-filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] hover:text-[#111827] transition-all whitespace-nowrap">Overdue</button>
+            <button data-filter="daily" class="dash-filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] hover:text-[#111827] transition-all whitespace-nowrap">Daily</button>
+            <button data-filter="weekly" class="dash-filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] hover:text-[#111827] transition-all whitespace-nowrap">Weekly</button>
+            <button data-filter="monthly" class="dash-filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] hover:text-[#111827] transition-all whitespace-nowrap">Monthly</button>
+            <button data-filter="yearly" class="dash-filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] hover:text-[#111827] transition-all whitespace-nowrap">Yearly</button>
+          </div>
+        </div>
+
+        <!-- Customer List Container -->
+        <div id="customerListContainer" class="divide-y divide-[#E5E7EB]"></div>
+
+        <!-- Empty State -->
+        <div id="emptyState" class="hidden py-14 px-6 text-center">
+          <div class="w-12 h-12 rounded-2xl bg-[#F8F9FA] border border-[#E5E7EB] flex items-center justify-center mx-auto mb-4 text-[#111827]">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M18 7.5v3m0 0v3m0-3h3m-3 0h-3m-2.25-4.125a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zM3 19.235v-.11a6.375 6.375 0 0112.75 0v.109A12.318 12.318 0 019.374 21c-2.331 0-4.512-.645-6.374-1.766z" />
+            </svg>
+          </div>
+          <h4 class="text-base font-semibold text-[#111827]">No customers yet</h4>
+          <p class="mt-1 text-sm text-[#6B7280] max-w-xs mx-auto">
+            Add your first customer to assign ID <span class="font-semibold text-[#111827]">A001</span> and start tracking credits and debits.
+          </p>
+          <button
+            id="emptyAddCustomerBtn"
+            type="button"
+            class="mt-5 inline-flex items-center gap-2 bg-[#111827] hover:bg-gray-800 active:scale-95 text-white text-sm font-medium px-5 py-3 rounded-xl shadow-sm transition-all"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+            Add First Customer
+          </button>
+        </div>
+
+        <!-- No Search Results -->
+        <div id="noSearchResults" class="hidden py-12 px-6 text-center">
+          <p class="text-sm font-medium text-[#111827]">No matching customers found</p>
+          <p class="text-xs text-[#6B7280] mt-1">Try adjusting your search or filter selection.</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- ========================================================== -->
+    <!-- VIEW 3: REMINDERS & OVERDUE                                -->
+    <!-- ========================================================== -->
+    <div id="view-reminders" class="hidden space-y-6">
+      <!-- Summary KPI Cards -->
+      <section class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div class="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">Total Overdue</p>
+          <p id="remTotalOverdue" class="mt-1.5 text-2xl font-bold text-[#DC2626] tabular-nums">₹0.00</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">Overdue Accounts</p>
+          <p id="remOverdueCount" class="mt-1.5 text-2xl font-bold text-[#111827] tabular-nums">0</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">Upcoming Reminders</p>
+          <p id="remUpcomingCount" class="mt-1.5 text-2xl font-bold text-[#111827] tabular-nums">0</p>
+        </div>
+      </section>
+
+      <!-- Reminders List Card -->
+      <section class="bg-white rounded-2xl border border-[#E5E7EB] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-[#E5E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-semibold text-[#111827]">Payment Reminders & Overdue</h3>
+            <p class="text-xs text-[#6B7280]">Send polite 1-tap WhatsApp reminders to pending debit accounts</p>
+          </div>
+          <!-- Filter Pills -->
+          <div id="remFilterPills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <button data-rem-filter="all" class="rem-filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#111827] text-white whitespace-nowrap">All Pending</button>
+            <button data-rem-filter="overdue" class="rem-filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] whitespace-nowrap">Overdue</button>
+            <button data-rem-filter="today" class="rem-filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] whitespace-nowrap">Due Today</button>
+            <button data-rem-filter="upcoming" class="rem-filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] whitespace-nowrap">Upcoming</button>
+          </div>
+        </div>
+
+        <div id="remindersListContainer" class="divide-y divide-[#E5E7EB]"></div>
+      </section>
+    </div>
+
+    <!-- ========================================================== -->
+    <!-- VIEW 3: REPORTS (6 INDIAN FY PERIODS)                      -->
+    <!-- ========================================================== -->
+    <div id="view-reports" class="hidden space-y-6">
+      <!-- Period Selector & Actions -->
+      <section class="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-bold text-[#111827]">Ledger Reports</h3>
+            <p id="reportDateRangeLabel" class="text-xs font-medium text-[#6B7280] mt-0.5">—</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button
+              id="exportCsvBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#F8F9FA] hover:bg-gray-100 text-[#111827] border border-[#E5E7EB] transition-colors"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+              </svg>
+              Export CSV
+            </button>
+            <button
+              id="shareReportWaBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#16A34A] hover:bg-green-700 text-white shadow-sm transition-colors"
+            >
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M12.031 2C6.504 2 2.01 6.494 2.01 12.021c0 1.766.462 3.49 1.339 5.008L2 22l5.106-1.339a9.975 9.975 0 004.925 1.298h.004c5.526 0 10.02-4.494 10.02-10.021C22.055 6.494 17.558 2 12.031 2zm5.828 14.156c-.246.693-1.43 1.326-1.976 1.409-.5.075-1.148.107-1.85-.117-.428-.136-.978-.318-1.685-.623-2.966-1.281-4.902-4.274-5.05-4.471-.147-.197-1.205-1.603-1.205-3.058 0-1.455.762-2.171 1.033-2.467.27-.295.59-.369.787-.369.197 0 .394.002.566.01.182.009.426-.069.666.508.246.591.836 2.043.91 2.191.074.148.123.32.025.517-.099.197-.148.32-.295.492-.148.172-.31.384-.443.517-.147.147-.301.307-.129.602.172.295.765 1.262 1.642 2.044 1.128 1.006 2.08 1.318 2.375 1.466.295.148.468.123.64-.074.172-.197.738-.861.935-1.156.197-.295.394-.246.664-.148.271.099 1.722.812 2.017.96.295.148.492.221.566.344.074.123.074.713-.172 1.406z"/>
+              </svg>
+              Share on WhatsApp
+            </button>
+          </div>
+        </div>
+
+        <!-- 6 Period Filter Buttons -->
+        <div id="reportPeriodPills" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+          <button data-period="today" class="rep-period-btn px-3.5 py-2 text-xs font-semibold rounded-xl bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] whitespace-nowrap transition-all">Today</button>
+          <button data-period="yesterday" class="rep-period-btn px-3.5 py-2 text-xs font-semibold rounded-xl bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] whitespace-nowrap transition-all">Yesterday</button>
+          <button data-period="this_month" class="rep-period-btn px-3.5 py-2 text-xs font-semibold rounded-xl bg-[#111827] text-white whitespace-nowrap transition-all">This Month</button>
+          <button data-period="prev_month" class="rep-period-btn px-3.5 py-2 text-xs font-semibold rounded-xl bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] whitespace-nowrap transition-all">Previous Month</button>
+          <button data-period="this_fy" class="rep-period-btn px-3.5 py-2 text-xs font-semibold rounded-xl bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] whitespace-nowrap transition-all">This FY</button>
+          <button data-period="prev_fy" class="rep-period-btn px-3.5 py-2 text-xs font-semibold rounded-xl bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] whitespace-nowrap transition-all">Previous FY</button>
+        </div>
+
+        <!-- 4 KPI Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="p-4 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB]">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">Credit Collected</p>
+            <p id="repCredit" class="mt-1 text-lg sm:text-xl font-bold text-[#16A34A] tabular-nums">₹0.00</p>
+          </div>
+          <div class="p-4 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB]">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">Debit Disbursed</p>
+            <p id="repDebit" class="mt-1 text-lg sm:text-xl font-bold text-[#DC2626] tabular-nums">₹0.00</p>
+          </div>
+          <div class="p-4 rounded-xl bg-indigo-50/60 border border-indigo-100">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-indigo-700">TDS / Co. Side</p>
+            <p id="repTds" class="mt-1 text-lg sm:text-xl font-bold text-indigo-700 tabular-nums">₹0.00</p>
+          </div>
+          <div class="p-4 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB]">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">Net Cash Flow</p>
+            <p id="repNet" class="mt-1 text-lg sm:text-xl font-bold text-[#111827] tabular-nums">₹0.00</p>
+          </div>
+        </div>
+
+        <!-- Credit vs Debit Ratio Bar -->
+        <div class="pt-2 space-y-1.5">
+          <div class="flex items-center justify-between text-xs font-semibold">
+            <span id="repCreditPct" class="text-[#16A34A]">Credit 0%</span>
+            <span id="repDebitPct" class="text-[#DC2626]">Debit 0%</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-gray-100 overflow-hidden flex">
+            <div id="repCreditBar" class="h-full bg-[#16A34A] transition-all duration-300" style="width: 50%"></div>
+            <div id="repDebitBar" class="h-full bg-[#DC2626] transition-all duration-300" style="width: 50%"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Customer Breakdown Card -->
+      <section class="bg-white rounded-2xl border border-[#E5E7EB] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
+        <div class="px-5 py-4 border-b border-[#E5E7EB]">
+          <h4 class="text-sm font-semibold text-[#111827]">Customer Breakdown</h4>
+          <p class="text-xs text-[#6B7280]">Net movement per customer in selected period</p>
+        </div>
+        <div id="repCustomerBreakdown" class="divide-y divide-[#E5E7EB]"></div>
+      </section>
+
+      <!-- Period Transaction Log Card -->
+      <section class="bg-white rounded-2xl border border-[#E5E7EB] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
+        <div class="px-5 py-4 border-b border-[#E5E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h4 class="text-sm font-semibold text-[#111827]">Transaction Log</h4>
+            <p class="text-xs text-[#6B7280]">All entries recorded in this period</p>
+          </div>
+          <div id="repTxTypePills" class="inline-flex items-center gap-1 bg-[#F8F9FA] p-1 rounded-xl border border-[#E5E7EB]">
+            <button data-tx-type="all" class="rep-tx-type-btn px-3 py-1 text-xs font-semibold rounded-lg bg-[#111827] text-white">All</button>
+            <button data-tx-type="credit" class="rep-tx-type-btn px-3 py-1 text-xs font-semibold rounded-lg text-[#6B7280]">Credit</button>
+            <button data-tx-type="debit" class="rep-tx-type-btn px-3 py-1 text-xs font-semibold rounded-lg text-[#6B7280]">Debit</button>
+          </div>
+        </div>
+        <div id="repTxLog" class="divide-y divide-[#E5E7EB]"></div>
+      </section>
+    </div>
+
+    <!-- ========================================================== -->
+    <!-- VIEW 5: PROFILE, BUSINESS SETTINGS & PWA                   -->
+    <!-- ========================================================== -->
+    <div id="view-profile" class="hidden space-y-6">
+      <!-- Business Profile Card -->
+      <section class="bg-white rounded-2xl border border-[#E5E7EB] p-5 sm:p-6 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-2xl bg-[#111827] text-white flex items-center justify-center text-lg font-bold shrink-0" id="profileAvatarInitials">
+            LG
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-[#111827]">Business Profile</h3>
+            <p class="text-xs text-[#6B7280]">Shown on printed statements & WhatsApp messages</p>
+          </div>
+        </div>
+
+        <form id="profileForm" class="space-y-3.5 pt-2">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="profBusinessName" class="block text-xs font-semibold uppercase tracking-wider text-[#6B7280] mb-1">Business / Ledger Name</label>
+              <input id="profBusinessName" type="text" placeholder="e.g., Bala Finance Ledger"
+                class="w-full px-3.5 py-2.5 text-sm bg-[#F8F9FA] border border-[#E5E7EB] rounded-xl text-[#111827] focus:bg-white focus:outline-none focus:ring-2 focus:ring-gray-200" />
+            </div>
+            <div>
+              <label for="profOwnerName" class="block text-xs font-semibold uppercase tracking-wider text-[#6B7280] mb-1">Owner Name</label>
+              <input id="profOwnerName" type="text" placeholder="e.g., Bala"
+                class="w-full px-3.5 py-2.5 text-sm bg-[#F8F9FA] border border-[#E5E7EB] rounded-xl text-[#111827] focus:bg-white focus:outline-none focus:ring-2 focus:ring-gray-200" />
+            </div>
+            <div>
+              <label for="profPhone" class="block text-xs font-semibold uppercase tracking-wider text-[#6B7280] mb-1">Contact Mobile</label>
+              <input id="profPhone" type="tel" placeholder="9876543210"
+                class="w-full px-3.5 py-2.5 text-sm bg-[#F8F9FA] border border-[#E5E7EB] rounded-xl text-[#111827] focus:bg-white focus:outline-none focus:ring-2 focus:ring-gray-200" />
+            </div>
+            <div>
+              <label for="profUpi" class="block text-xs font-semibold uppercase tracking-wider text-[#6B7280] mb-1">UPI ID (Optional)</label>
+              <input id="profUpi" type="text" placeholder="name@upi"
+                class="w-full px-3.5 py-2.5 text-sm bg-[#F8F9FA] border border-[#E5E7EB] rounded-xl text-[#111827] focus:bg-white focus:outline-none focus:ring-2 focus:ring-gray-200" />
+            </div>
+          </div>
+          <button type="submit" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#111827] hover:bg-gray-800 text-white text-xs font-semibold shadow-sm transition-all">
+            Save Profile
+          </button>
+        </form>
+      </section>
+
+      <!-- PWA Install & Offline App Card -->
+      <section class="bg-white rounded-2xl border border-[#E5E7EB] p-5 sm:p-6 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-3">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h4 class="text-sm font-bold text-[#111827]">Install as Mobile App (PWA)</h4>
+            <p id="pwaStatusText" class="text-xs text-[#6B7280] mt-0.5">Add Ledger to your home screen for full-screen app experience.</p>
+          </div>
+          <span id="pwaStatusBadge" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-green-50 text-[#16A34A] border border-green-200 shrink-0">PWA Ready</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <button id="profileInstallPwaBtn" type="button"
+            class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#111827] hover:bg-gray-800 text-white text-xs font-semibold shadow-sm transition-all">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 006 3.75v16.5a2.25 2.25 0 002.25 2.25h7.5A2.25 2.25 0 0018 20.25V3.75a2.25 2.25 0 00-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3m-3 18.75h3" />
+            </svg>
+            Install App
+          </button>
+          <button id="exportBackupJsonBtn" type="button"
+            class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F8F9FA] hover:bg-gray-100 text-[#111827] border border-[#E5E7EB] text-xs font-semibold transition-all">
+            Backup Data (JSON)
+          </button>
+          <button id="profileResetDataBtn" type="button"
+            class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-red-50 hover:bg-red-100 text-[#DC2626] border border-red-200 text-xs font-semibold transition-all">
+            Reset / Clear Data
+          </button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ==================== MOBILE BOTTOM NAVIGATION BAR ==================== -->
+  <nav id="mobileBottomNav" class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5E7EB] pb-[env(safe-area-inset-bottom)]" aria-label="Mobile bottom navigation">
+    <div class="grid grid-cols-3 h-16 max-w-md mx-auto">
+      <button type="button" data-view="home" class="bottom-nav-btn flex flex-col items-center justify-center gap-1 text-[#111827] font-semibold transition-colors">
+        <div class="relative">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
+          </svg>
+        </div>
+        <span class="text-[11px]">Home</span>
+      </button>
+
+      <button type="button" data-view="customers" class="bottom-nav-btn flex flex-col items-center justify-center gap-1 text-[#6B7280] font-medium transition-colors">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" />
+        </svg>
+        <span class="text-[11px]">Customers</span>
+      </button>
+
+      <button type="button" data-view="profile" class="bottom-nav-btn flex flex-col items-center justify-center gap-1 text-[#6B7280] font-medium transition-colors">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17.982 18.725A7.488 7.488 0 0012 15.75a7.488 7.488 0 00-5.982 2.975m11.963 0a9 9 0 10-11.963 0m11.963 0A8.966 8.966 0 0112 21a8.966 8.966 0 01-5.982-2.275M15 9.75a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span class="text-[11px]">Profile</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== FLOATING MOBILE "+" BUTTON ==================== -->
+  <button
+    id="mobileFabAddBtn"
+    type="button"
+    aria-label="Add new customer"
+    class="sm:hidden fixed bottom-20 right-4 z-30 w-14 h-14 rounded-2xl bg-[#111827] text-white shadow-lg shadow-gray-900/20 flex items-center justify-center active:scale-95 transition-transform focus:outline-none focus:ring-2 focus:ring-gray-400"
+  >
+    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+    </svg>
+  </button>
+
+  <!-- ==================== MODAL 1: ADD CUSTOMER (STEP 1 & STEP 2) ==================== -->
+  <div id="addCustomerModal" class="fixed inset-0 z-50 hidden">
+    <div id="addModalBackdrop" class="absolute inset-0 bg-black/45 backdrop-blur-[2px]"></div>
+    <div class="relative min-h-screen flex items-end sm:items-center justify-center p-0 sm:p-4 pointer-events-none">
+      <div class="pointer-events-auto w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl border border-[#E5E7EB] shadow-2xl overflow-hidden animate-slide-up">
+
+        <!-- STEP 1: REGISTER CUSTOMER -->
+        <div id="modalStep1">
+          <div class="px-6 pt-5 pb-4 border-b border-[#E5E7EB] flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-bold text-[#111827]">Add New Customer</h3>
+              <p class="text-xs text-[#6B7280] mt-0.5">Sequential ID, due schedule & TDS setup</p>
+            </div>
+            <button type="button" id="closeAddModalBtn1" class="p-2 rounded-xl text-[#6B7280] hover:text-[#111827] hover:bg-gray-100">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <form id="registerCustomerForm" class="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
+            <!-- Auto ID -->
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-[#6B7280] mb-1">Customer ID (Auto)</label>
+              <div class="flex items-center justify-between px-4 py-2.5 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB]">
+                <span id="nextCustomerIdBadge" class="text-base font-bold tracking-wide text-[#111827] font-mono">A001</span>
+                <span class="text-xs font-medium text-[#6B7280] bg-white px-2 py-0.5 rounded-md border border-[#E5E7EB]">Read-only</span>
+              </div>
+            </div>
+
+            <!-- Basic Details -->
+            <div>
+              <label for="customerNameInput" class="block text-xs font-semibold uppercase tracking-wider text-[#6B7280] mb-1">
+                Customer Name <span class="text-[#DC2626]">*</span>
+              </label>
+              <input id="customerNameInput" type="text" required autocomplete="off" placeholder="e.g., Karthik Sundaram"
+                class="w-full px-4 py-2.5 text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#111827] focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-[#111827]" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="customerMobileInput" class="block text-xs font-semibold uppercase tracking-wider text-[#6B7280] mb-1">
+                  Mobile <span class="font-normal lowercase text-[#9CA3AF]">(optional)</span>
+                </label>
+                <input id="customerMobileInput" type="tel" autocomplete="off" placeholder="9876543210"
+                  class="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#111827] focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-[#111827]" />
+              </div>
+              <div>
+                <label for="customerAddressInput" class="block text-xs font-semibold uppercase tracking-wider text-[#6B7280] mb-1">
+                  Address <span class="font-normal lowercase text-[#9CA3AF]">(optional)</span>
+                </label>
+                <input id="customerAddressInput" type="text" autocomplete="off" placeholder="T. Nagar, Chennai"
+                  class="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#111827] focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-[#111827]" />
+              </div>
+            </div>
+
+            <!-- DUE SCHEDULE SECTION -->
+            <div class="p-4 rounded-2xl bg-[#F8F9FA] border border-[#E5E7EB] space-y-3">
+              <p class="text-xs font-bold uppercase tracking-wider text-[#111827]">Due Schedule</p>
+              <div>
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] mb-1.5">Due Mode</label>
+                <div id="addDueModePills" class="grid grid-cols-4 gap-1.5">
+                  <button type="button" data-mode="daily" class="add-mode-btn py-2 text-xs font-semibold rounded-xl bg-white text-[#6B7280] border border-[#E5E7EB] transition-all">Daily</button>
+                  <button type="button" data-mode="weekly" class="add-mode-btn py-2 text-xs font-semibold rounded-xl bg-[#111827] text-white border border-[#111827] transition-all">Weekly</button>
+                  <button type="button" data-mode="monthly" class="add-mode-btn py-2 text-xs font-semibold rounded-xl bg-white text-[#6B7280] border border-[#E5E7EB] transition-all">Monthly</button>
+                  <button type="button" data-mode="yearly" class="add-mode-btn py-2 text-xs font-semibold rounded-xl bg-white text-[#6B7280] border border-[#E5E7EB] transition-all">Yearly</button>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label for="customerDueAmountInput" class="block text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] mb-1">Due Amount (₹)</label>
+                  <input id="customerDueAmountInput" type="number" step="0.01" min="0" placeholder="e.g., 250"
+                    class="w-full px-3 py-2 text-sm font-semibold bg-white border border-[#E5E7EB] rounded-xl text-[#111827] focus:outline-none focus:ring-2 focus:ring-gray-200 tabular-nums" />
+                </div>
+                <div>
+                  <label for="customerDueDateInput" class="block text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] mb-1">Next Due Date</label>
+                  <input id="customerDueDateInput" type="date"
+                    class="w-full px-3 py-2 text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#111827] focus:outline-none focus:ring-2 focus:ring-gray-200" />
+                </div>
+              </div>
+            </div>
+
+            <!-- TDS / COMPANY SIDE & FULL PAYABLE AREA -->
+            <div class="p-4 rounded-2xl bg-indigo-50/40 border border-indigo-100 space-y-3">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-bold uppercase tracking-wider text-indigo-900">TDS / Company Side & Full Payable</p>
+                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">Optional</span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label for="customerRequestedInput" class="block text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] mb-1">Requested Amt (₹)</label>
+                  <input id="customerRequestedInput" type="number" step="0.01" min="0" placeholder="e.g., 1000"
+                    class="w-full px-3 py-2 text-sm font-semibold bg-white border border-[#E5E7EB] rounded-xl text-[#111827] focus:outline-none focus:ring-2 focus:ring-indigo-200 tabular-nums" />
+                </div>
+                <div>
+                  <label for="customerTdsInput" class="block text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] mb-1">TDS / Co. Side (₹)</label>
+                  <input id="customerTdsInput" type="number" step="0.01" min="0" placeholder="e.g., 50"
+                    class="w-full px-3 py-2 text-sm font-semibold bg-white border border-[#E5E7EB] rounded-xl text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-200 tabular-nums" />
+                </div>
+              </div>
+
+              <!-- Quick TDS % Buttons -->
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] font-medium text-[#6B7280] mr-1">Quick TDS:</span>
+                <button type="button" data-tds-pct="2" class="add-tds-pct px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50">2%</button>
+                <button type="button" data-tds-pct="5" class="add-tds-pct px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50">5%</button>
+                <button type="button" data-tds-pct="10" class="add-tds-pct px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50">10%</button>
+              </div>
+
+              <!-- Live Calculation Summary Box -->
+              <div class="p-3 rounded-xl bg-white border border-indigo-100 text-xs space-y-1">
+                <div class="flex justify-between text-[#6B7280]">
+                  <span>Requested Amount</span>
+                  <span id="addCalcRequested" class="font-semibold text-[#111827] tabular-nums">₹0.00</span>
+                </div>
+                <div class="flex justify-between text-indigo-700">
+                  <span>TDS / Company Side</span>
+                  <span id="addCalcTds" class="font-semibold tabular-nums">- ₹0.00</span>
+                </div>
+                <div class="pt-1 border-t border-gray-100 flex justify-between font-bold text-[#111827]">
+                  <span>Net Cash Handed Over</span>
+                  <span id="addCalcNetGiven" class="text-[#16A34A] tabular-nums">₹0.00</span>
+                </div>
+              </div>
+
+              <!-- Manual Full Payable Amount -->
+              <div>
+                <label for="customerFullPayableInput" class="block text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] mb-1">
+                  Full Payable Amount (End Total ₹) <span class="font-normal lowercase text-indigo-600">(manually editable)</span>
+                </label>
+                <input id="customerFullPayableInput" type="number" step="0.01" min="0" placeholder="e.g., 1000 or 1200"
+                  class="w-full px-3.5 py-2.5 text-sm font-bold bg-white border border-indigo-200 rounded-xl text-[#111827] focus:outline-none focus:ring-2 focus:ring-indigo-200 tabular-nums" />
+              </div>
+            </div>
+
+            <p id="step1Error" class="hidden text-xs font-medium text-[#DC2626]"></p>
+
+            <div class="pt-1">
+              <button type="submit" class="w-full bg-[#111827] hover:bg-gray-800 active:scale-[0.99] text-white text-sm font-semibold py-3.5 rounded-xl shadow-sm transition-all">
+                Register Customer
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- STEP 2: IMMEDIATE CREDIT / DEBIT ENTRY -->
+        <div id="modalStep2" class="hidden">
+          <div class="px-6 pt-6 pb-4 border-b border-[#E5E7EB] flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-full bg-green-100 text-[#16A34A] flex items-center justify-center shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+              </svg>
+            </span>
+            <div>
+              <h3 id="step2Title" class="text-base font-bold text-[#111827]">A001 — Registered!</h3>
+              <p id="step2Subtitle" class="text-xs text-[#6B7280]">Customer Name</p>
+            </div>
+          </div>
+
+          <div class="p-6 space-y-4">
+            <p class="text-sm font-medium text-[#111827] text-center">Record opening Credit or Debit?</p>
+
+            <!-- Green Credit & Red Debit Buttons -->
+            <div class="grid grid-cols-2 gap-3">
+              <button id="step2CreditBtn" type="button" class="flex flex-col items-center justify-center gap-1 py-4 px-3 rounded-2xl border-2 border-[#16A34A] bg-green-50/70 hover:bg-green-50 text-[#16A34A] transition-all active:scale-95">
+                <span class="text-lg font-bold">+ Credit</span>
+                <span class="text-[11px] font-medium opacity-80">Money Received</span>
+              </button>
+              <button id="step2DebitBtn" type="button" class="flex flex-col items-center justify-center gap-1 py-4 px-3 rounded-2xl border-2 border-[#DC2626] bg-red-50/70 hover:bg-red-50 text-[#DC2626] transition-all active:scale-95">
+                <span class="text-lg font-bold">- Debit</span>
+                <span class="text-[11px] font-medium opacity-80">Money Given</span>
+              </button>
+            </div>
+
+            <!-- Pre-filled Disbursement Hint -->
+            <div id="step2DisburseHint" class="hidden p-3 rounded-xl bg-indigo-50 border border-indigo-100 text-xs text-indigo-900"></div>
+
+            <form id="step2TransactionForm" class="hidden space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="step2AmountInput" class="block text-xs font-semibold uppercase tracking-wider text-[#6B7280] mb-1">Amount (₹) <span class="text-[#DC2626]">*</span></label>
+                  <div class="relative">
+                    <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-base font-semibold text-[#6B7280]">₹</span>
+                    <input id="step2AmountInput" type="number" step="0.01" min="0.01" required placeholder="0.00"
+                      class="w-full pl-8 pr-3 py-2.5 text-base font-semibold bg-white border border-[#E5E7EB] rounded-xl text-[#111827] focus:outline-none focus:ring-2 focus:ring-gray-200 tabular-nums" />
+                  </div>
+                </div>
+                <div id="step2TdsWrap" class="hidden">
+                  <label for="step2TdsInput" class="block text-xs font-semibold uppercase tracking-wider text-indigo-700 mb-1">TDS / Co. Side (₹)</label>
+                  <input id="step2TdsInput" type="number" step="0.01" min="0" placeholder="0.00"
+                    class="w-full px-3.5 py-2.5 text-base font-semibold bg-white border border-indigo-200 rounded-xl text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-200 tabular-nums" />
+                </div>
+              </div>
+              <div>
+                <label for="step2NoteInput" class="block text-xs font-semibold uppercase tracking-wider text-[#6B7280] mb-1">Remarks</label>
+                <input id="step2NoteInput" type="text" placeholder="e.g., Opening disbursement, cash paid..."
+                  class="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#111827] focus:outline-none focus:ring-2 focus:ring-gray-200" />
+              </div>
+              <button id="step2SaveTxBtn" type="submit" class="w-full py-3.5 rounded-xl text-white text-sm font-semibold shadow-sm transition-all">
+                Save Transaction
+              </button>
+            </form>
+
+            <div class="text-center pt-1">
+              <button id="step2SkipBtn" type="button" class="text-xs font-medium text-[#6B7280] hover:text-[#111827] underline underline-offset-4 py-1 px-3">
+                Skip for now (₹0.00 balance)
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 1B: PATCH / EDIT CUSTOMER ==================== -->
+  <div id="editCustomerModal" class="fixed inset-0 z-50 hidden">
+    <div id="editModalBackdrop" class="absolute inset-0 bg-black/45 backdrop-blur-[2px]"></div>
+    <div class="relative min-h-screen flex items-end sm:items-center justify-center p-0 sm:p-4 pointer-events-none">
+      <div class="pointer-events-auto w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl border border-[#E5E7EB] shadow-2xl overflow-hidden animate-slide-up">
+        <div class="px-6 pt-5 pb-4 border-b border-[#E5E7EB] flex items-center justify-between">
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="editCustomerIdBadge" class="px-2 py-0.5 text-xs font-bold font-mono rounded-lg bg-[#F8F9FA] border border-[#E5E7EB]">A001</span>
+              <h3 class="text-base font-bold text-[#111827]">Edit Customer (PATCH)</h3>
+            </div>
+            <p class="text-xs text-[#6B7280] mt-0.5">Update profile, due schedule, TDS, or full payable target</p>
+          </div>
+          <button type="button" id="closeEditModalBtn" class="p-2 rounded-xl text-[#6B7280] hover:text-[#111827] hover:bg-gray-100">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <form id="editCustomerForm" class="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+          <div>
+            <label for="editNameInput" class="block text-xs font-semibold uppercase tracking-wider text-[#6B7280] mb-1">Customer Name <span class="text-[#DC2626]">*</span></label>
+            <input id="editNameInput" type="text" required class="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#111827] focus:outline-none focus:ring-2 focus:ring-gray-200" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="editMobileInput" class="block text-xs font-semibold uppercase tracking-wider text-[#6B7280] mb-1">Mobile</label>
+              <input id="editMobileInput" type="tel" class="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#111827] focus:outline-none focus:ring-2 focus:ring-gray-200" />
+            </div>
+            <div>
+              <label for="editAddressInput" class="block text-xs font-semibold uppercase tracking-wider text-[#6B7280] mb-1">Address</label>
+              <input id="editAddressInput" type="text" class="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#111827] focus:outline-none focus:ring-2 focus:ring-gray-200" />
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-[#F8F9FA] border border-[#E5E7EB] space-y-3">
+            <p class="text-xs font-bold uppercase tracking-wider text-[#111827]">Due Schedule</p>
+            <div id="editDueModePills" class="grid grid-cols-4 gap-1.5">
+              <button type="button" data-mode="daily" class="edit-mode-btn py-2 text-xs font-semibold rounded-xl bg-white text-[#6B7280] border border-[#E5E7EB]">Daily</button>
+              <button type="button" data-mode="weekly" class="edit-mode-btn py-2 text-xs font-semibold rounded-xl bg-white text-[#6B7280] border border-[#E5E7EB]">Weekly</button>
+              <button type="button" data-mode="monthly" class="edit-mode-btn py-2 text-xs font-semibold rounded-xl bg-white text-[#6B7280] border border-[#E5E7EB]">Monthly</button>
+              <button type="button" data-mode="yearly" class="edit-mode-btn py-2 text-xs font-semibold rounded-xl bg-white text-[#6B7280] border border-[#E5E7EB]">Yearly</button>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="editDueAmountInput" class="block text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] mb-1">Due Amount (₹)</label>
+                <input id="editDueAmountInput" type="number" step="0.01" min="0" class="w-full px-3 py-2 text-sm font-semibold bg-white border border-[#E5E7EB] rounded-xl tabular-nums" />
+              </div>
+              <div>
+                <label for="editDueDateInput" class="block text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] mb-1">Next Due Date</label>
+                <input id="editDueDateInput" type="date" class="w-full px-3 py-2 text-sm bg-white border border-[#E5E7EB] rounded-xl" />
+              </div>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-indigo-50/40 border border-indigo-100 space-y-3">
+            <p class="text-xs font-bold uppercase tracking-wider text-indigo-900">TDS / Company Side & Full Payable</p>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="editRequestedInput" class="block text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] mb-1">Requested Amt (₹)</label>
+                <input id="editRequestedInput" type="number" step="0.01" min="0" class="w-full px-3 py-2 text-sm font-semibold bg-white border border-[#E5E7EB] rounded-xl tabular-nums" />
+              </div>
+              <div>
+                <label for="editTdsInput" class="block text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] mb-1">TDS / Co. Side (₹)</label>
+                <input id="editTdsInput" type="number" step="0.01" min="0" class="w-full px-3 py-2 text-sm font-semibold bg-white border border-indigo-200 rounded-xl text-indigo-700 tabular-nums" />
+              </div>
+            </div>
+            <div>
+              <label for="editFullPayableInput" class="block text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] mb-1">Full Payable Amount (Manual Set ₹)</label>
+              <input id="editFullPayableInput" type="number" step="0.01" min="0" class="w-full px-3.5 py-2.5 text-sm font-bold bg-white border border-indigo-200 rounded-xl tabular-nums" />
+            </div>
+          </div>
+
+          <button type="submit" class="w-full bg-[#111827] hover:bg-gray-800 text-white text-sm font-semibold py-3.5 rounded-xl shadow-sm transition-all">
+            Save Changes
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: SWIPE-UP-TO-FULL-SCREEN CUSTOMER DETAIL SHEET ==================== -->
+  <div id="customerDetailModal" class="fixed inset-0 z-50 hidden">
+    <div id="detailModalBackdrop" class="absolute inset-0 bg-black/45 backdrop-blur-[2px] transition-opacity"></div>
+
+    <!-- Bottom Sheet Wrapper -->
+    <div id="detailSheetWrapper" class="relative h-full w-full flex items-end sm:items-center justify-center pointer-events-none">
+      <!--
+        STRICT FLEX COLUMN LAYOUT:
+        - Pinned Top Section (shrink-0): Drag handle, Customer info, Balance Card, Reminder/WhatsApp Bar, Credit/Debit Buttons
+        - Scrollable Bottom Section (flex-1 overflow-y-auto): Transaction History List
+      -->
+      <div id="detailSheetPanel" class="pointer-events-auto w-full bg-white border border-[#E5E7EB] shadow-2xl flex flex-col overflow-hidden">
+
+        <!-- PINNED TOP SECTION (Stays fixed at top even in Full Screen) -->
+        <div id="detailSheetHeader" class="shrink-0 bg-white border-b border-[#E5E7EB] select-none touch-none">
+          <!-- Tactile Drag Handle Bar (Tap or Swipe Up/Down) -->
+          <div id="sheetDragHandle" class="pt-3 pb-2 flex flex-col items-center justify-center cursor-grab active:cursor-grabbing">
+            <div class="w-12 h-1.5 rounded-full bg-gray-300"></div>
+            <span id="sheetSwipeHint" class="text-[10px] font-medium text-[#9CA3AF] mt-1">Swipe up for full screen</span>
+          </div>
+
+          <!-- Customer Identity Row + Expand/Close Controls -->
+          <div class="px-5 pb-3 flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span id="detailCustomerId" class="px-2 py-0.5 text-xs font-bold font-mono rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] text-[#111827] shrink-0">A001</span>
+                <h3 id="detailCustomerName" class="text-base sm:text-lg font-bold text-[#111827] truncate">Customer Name</h3>
+              </div>
+              <p id="detailCustomerMeta" class="text-xs text-[#6B7280] mt-0.5 truncate">Mobile • Address</p>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <!-- Customer Statement Button -->
+              <button id="detailStatementBtn" type="button" title="View Customer Statement" aria-label="View customer statement"
+                class="p-2 rounded-xl text-[#6B7280] hover:text-[#111827] hover:bg-gray-100 transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+                </svg>
+              </button>
+              <!-- Edit / PATCH Customer Button -->
+              <button id="detailEditCustomerBtn" type="button" title="Edit customer details" aria-label="Edit customer"
+                class="p-2 rounded-xl text-[#6B7280] hover:text-[#111827] hover:bg-gray-100 transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125" />
+                </svg>
+              </button>
+              <!-- Expand / Collapse Full Screen Toggle Button -->
+              <button id="toggleFullscreenBtn" type="button" title="Expand / Collapse" aria-label="Toggle full screen"
+                class="p-2 rounded-xl text-[#6B7280] hover:text-[#111827] hover:bg-gray-100 transition-colors">
+                <svg id="expandIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
+                </svg>
+                <svg id="collapseIcon" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 9V4.5M9 9H4.5M9 9L3.75 3.75M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 9h4.5M15 9V4.5M15 9l5.25-5.25M15 15h4.5M15 15v4.5m0-4.5l5.25 5.25" />
+                </svg>
+              </button>
+              <!-- Close Button -->
+              <button id="closeDetailModalBtn" type="button" title="Close" aria-label="Close customer detail"
+                class="p-2 rounded-xl text-[#6B7280] hover:text-[#111827] hover:bg-gray-100 transition-colors">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Pinned Balance Card + Plan Chips + Progress Bar + Action Buttons -->
+          <div class="px-5 pb-4 space-y-3">
+            <!-- Current Balance & Plan Summary -->
+            <div class="p-3.5 rounded-2xl bg-[#F8F9FA] border border-[#E5E7EB] space-y-2.5">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">Current Balance</p>
+                  <p id="detailNetBalance" class="text-2xl font-bold tabular-nums mt-0.5 text-[#111827]">₹0.00</p>
+                </div>
+                <div class="text-right space-y-0.5">
+                  <p class="text-xs text-[#6B7280]">Credit: <span id="detailTotalCredit" class="font-semibold text-[#16A34A] tabular-nums">₹0.00</span></p>
+                  <p class="text-xs text-[#6B7280]">Debit: <span id="detailTotalDebit" class="font-semibold text-[#DC2626] tabular-nums">₹0.00</span></p>
+                </div>
+              </div>
+
+              <!-- TDS & Due Schedule Chips -->
+              <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#E5E7EB]">
+                <span id="detailTdsChip" class="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100">TDS: ₹0 | Given: ₹0</span>
+                <span id="detailScheduleChip" class="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-white text-[#111827] border border-[#E5E7EB]">Weekly</span>
+                <span id="detailDueBadge" class="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-gray-100 text-[#6B7280]">No Due Date</span>
+              </div>
+
+              <!-- Full Repayment Progress Bar -->
+              <div id="detailProgressWrap" class="hidden pt-1 space-y-1">
+                <div class="flex items-center justify-between text-[11px] font-medium">
+                  <span id="detailProgressLabel" class="text-[#111827]">Paid ₹0 of ₹0</span>
+                  <span id="detailRemainingLabel" class="font-semibold text-[#DC2626] tabular-nums">Remaining: ₹0</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-gray-200 overflow-hidden">
+                  <div id="detailProgressBar" class="h-full bg-[#16A34A] rounded-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Action Buttons Row: + Credit, - Debit, WhatsApp -->
+            <div class="grid grid-cols-3 gap-2">
+              <button id="detailCreditBtn" type="button" class="py-2.5 px-2 rounded-xl bg-[#16A34A] hover:bg-green-700 active:scale-95 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all">
+                + Credit
+              </button>
+              <button id="detailDebitBtn" type="button" class="py-2.5 px-2 rounded-xl bg-[#DC2626] hover:bg-red-700 active:scale-95 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all">
+                - Debit
+              </button>
+              <button id="detailWhatsappBtn" type="button" class="py-2.5 px-2 rounded-xl bg-green-50 hover:bg-green-100 active:scale-95 text-[#16A34A] border border-green-200 text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-1">
+                <svg class="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M12.031 2C6.504 2 2.01 6.494 2.01 12.021c0 1.766.462 3.49 1.339 5.008L2 22l5.106-1.339a9.975 9.975 0 004.925 1.298h.004c5.526 0 10.02-4.494 10.02-10.021C22.055 6.494 17.558 2 12.031 2zm5.828 14.156c-.246.693-1.43 1.326-1.976 1.409-.5.075-1.148.107-1.85-.117-.428-.136-.978-.318-1.685-.623-2.966-1.281-4.902-4.274-5.05-4.471-.147-.197-1.205-1.603-1.205-3.058 0-1.455.762-2.171 1.033-2.467.27-.295.59-.369.787-.369.197 0 .394.002.566.01.182.009.426-.069.666.508.246.591.836 2.043.91 2.191.074.148.123.32.025.517-.099.197-.148.32-.295.492-.148.172-.31.384-.443.517-.147.147-.301.307-.129.602.172.295.765 1.262 1.642 2.044 1.128 1.006 2.08 1.318 2.375 1.466.295.148.468.123.64-.074.172-.197.738-.861.935-1.156.197-.295.394-.246.664-.148.271.099 1.722.812 2.017.96.295.148.492.221.566.344.074.123.074.713-.172 1.406z"/>
+                </svg>
+                <span>Remind</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- SCROLLABLE BOTTOM SECTION (Inline Form + Transaction History List) -->
+        <div class="flex-1 overflow-y-auto px-5 py-4 bg-[#F8F9FA]/50 space-y-4">
+          <!-- Inline Quick Transaction Entry Form -->
+          <form id="detailQuickTxForm" class="hidden p-4 rounded-2xl bg-white border border-[#E5E7EB] shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+              <span id="detailFormHeading" class="text-xs font-bold uppercase tracking-wider text-[#16A34A]">New Credit Entry</span>
+              <button type="button" id="cancelDetailTxBtn" class="text-xs text-[#6B7280] hover:text-[#111827]">Cancel</button>
+            </div>
+
+            <!-- Credit-only: 1-tap Fill Due Amount Pill -->
+            <div id="detailCreditHelpers" class="hidden space-y-2">
+              <button type="button" id="fillDueAmountBtn" class="hidden px-3 py-1.5 text-xs font-semibold rounded-lg bg-green-50 text-[#16A34A] border border-green-200 hover:bg-green-100">
+                Fill Due Amount (₹0)
+              </button>
+              <label class="flex items-center gap-2 text-xs text-[#111827] cursor-pointer">
+                <input id="advanceDueCheckbox" type="checkbox" checked class="w-4 h-4 rounded border-gray-300 text-[#16A34A]" />
+                <span id="advanceDueLabel">Advance next due date by 1 Weekly</span>
+              </label>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div class="relative">
+                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-[#6B7280]">₹</span>
+                <input id="detailAmountInput" type="number" step="0.01" min="0.01" required placeholder="Amount"
+                  class="w-full pl-7 pr-3 py-2 text-sm font-semibold bg-white border border-[#E5E7EB] rounded-xl text-[#111827] focus:outline-none tabular-nums" />
+              </div>
+              <div id="detailDebitTdsWrap" class="hidden">
+                <input id="detailTdsInput" type="number" step="0.01" min="0" placeholder="TDS / Co. Side (₹)"
+                  class="w-full px-3 py-2 text-sm font-semibold bg-white border border-indigo-200 rounded-xl text-indigo-700 focus:outline-none tabular-nums" />
+              </div>
+              <input id="detailNoteInput" type="text" placeholder="Remarks (e.g., Paid via GPay, Week 2 due)"
+                class="w-full px-3 py-2 text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#111827] focus:outline-none sm:col-span-2" />
+            </div>
+
+            <p id="detailDebitNetHint" class="hidden text-[11px] font-medium text-indigo-700"></p>
+
+            <button id="detailSaveTxBtn" type="submit" class="w-full py-2.5 rounded-xl text-white text-sm font-semibold">
+              Save Entry
+            </button>
+          </form>
+
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">Transaction History</h4>
+              <span id="detailTxCount" class="text-[11px] font-medium text-[#6B7280]">0 entries</span>
+            </div>
+            <!-- Transaction Remarks & Amount Search -->
+            <div class="relative">
+              <svg class="w-3.5 h-3.5 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+              </svg>
+              <input id="detailTxSearchInput" type="text" placeholder="Search remarks, amount, credit/debit..."
+                class="w-full pl-8 pr-3 py-2 text-xs bg-white border border-[#E5E7EB] rounded-xl text-[#111827] placeholder-[#6B7280] focus:outline-none focus:ring-2 focus:ring-gray-200" />
+            </div>
+            <div id="detailTxList" class="divide-y divide-[#E5E7EB] border border-[#E5E7EB] rounded-2xl overflow-hidden bg-white"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 4: CUSTOMER ACCOUNT STATEMENT ==================== -->
+  <div id="customerStatementModal" class="fixed inset-0 z-50 hidden">
+    <div id="statementModalBackdrop" class="absolute inset-0 bg-black/45 backdrop-blur-[2px]"></div>
+    <div class="relative h-full w-full flex items-end sm:items-center justify-center p-0 sm:p-4 pointer-events-none">
+      <div id="statementSheetBox" class="pointer-events-auto w-full sm:max-w-3xl max-h-[94dvh] bg-white rounded-t-3xl sm:rounded-2xl border border-[#E5E7EB] shadow-2xl flex flex-col overflow-hidden animate-slide-up">
+
+        <!-- Statement Modal Top Toolbar (Hidden on Print) -->
+        <div class="no-print shrink-0 px-5 py-4 border-b border-[#E5E7EB] bg-white space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span id="stmtTopIdBadge" class="px-2 py-0.5 text-xs font-bold font-mono rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] text-[#111827] shrink-0">A001</span>
+              <h3 class="text-base font-bold text-[#111827] truncate">Account Statement</h3>
+            </div>
+            <button id="closeStatementModalBtn" type="button" aria-label="Close statement"
+              class="p-2 rounded-xl text-[#6B7280] hover:text-[#111827] hover:bg-gray-100 transition-colors shrink-0">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Period Pills + Action Buttons -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div id="statementPeriodPills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              <button type="button" data-stmt-period="all" class="stmt-period-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#111827] text-white whitespace-nowrap">All Time</button>
+              <button type="button" data-stmt-period="this_month" class="stmt-period-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] whitespace-nowrap">This Month</button>
+              <button type="button" data-stmt-period="prev_month" class="stmt-period-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] whitespace-nowrap">Prev Month</button>
+              <button type="button" data-stmt-period="this_fy" class="stmt-period-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] whitespace-nowrap">This FY</button>
+              <button type="button" data-stmt-period="prev_fy" class="stmt-period-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] whitespace-nowrap">Prev FY</button>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="printStatementBtn" type="button"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#F8F9FA] hover:bg-gray-100 text-[#111827] border border-[#E5E7EB] transition-colors">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0110.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0l.229 2.523a1.125 1.125 0 01-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0021 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 00-1.913-.247M6.34 18H5.25A2.25 2.25 0 013 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 011.913-.247m10.5 0a48.536 48.536 0 00-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5zm-3 0h.008v.008H15V10.5z" />
+                </svg>
+                Print / PDF
+              </button>
+              <button id="statementCsvBtn" type="button"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#F8F9FA] hover:bg-gray-100 text-[#111827] border border-[#E5E7EB] transition-colors">
+                CSV
+              </button>
+              <button id="statementWaBtn" type="button"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#16A34A] hover:bg-green-700 text-white shadow-sm transition-colors">
+                WhatsApp
+              </button>
+            </div>
+          </div>
+
+          <!-- Statement Transaction Search -->
+          <div class="relative">
+            <svg class="w-3.5 h-3.5 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+            </svg>
+            <input id="stmtSearchInput" type="text" placeholder="Search transactions by remarks, amount, or date..."
+              class="w-full pl-8 pr-3 py-2 text-xs bg-[#F8F9FA] border border-[#E5E7EB] rounded-xl text-[#111827] placeholder-[#6B7280] focus:bg-white focus:outline-none focus:ring-2 focus:ring-gray-200" />
+          </div>
+        </div>
+
+        <!-- Scrollable & Printable Statement Body -->
+        <div id="statementScrollArea" class="flex-1 overflow-y-auto p-5 sm:p-6 bg-[#F8F9FA]/40">
+          <div id="customerStatementPrintable" class="bg-white rounded-2xl border border-[#E5E7EB] p-5 sm:p-6 space-y-5">
+
+            <!-- Statement Header Block -->
+            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-4 border-b border-[#E5E7EB]">
+              <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">Customer Ledger Statement</p>
+                <div class="flex items-center gap-2 mt-1">
+                  <span id="stmtCustomerId" class="px-2 py-0.5 text-xs font-bold font-mono rounded-md bg-[#F8F9FA] border border-[#E5E7EB]">A001</span>
+                  <h4 id="stmtCustomerName" class="text-lg font-bold text-[#111827]">Customer Name</h4>
+                </div>
+                <p id="stmtCustomerContact" class="text-xs text-[#6B7280] mt-1">—</p>
+              </div>
+              <div class="sm:text-right text-xs text-[#6B7280] space-y-0.5">
+                <p class="font-semibold text-[#111827]" id="stmtPeriodLabel">All Time</p>
+                <p id="stmtScheduleMeta">Schedule: Weekly</p>
+                <p id="stmtGeneratedAt">Generated: —</p>
+              </div>
+            </div>
+
+            <!-- 4-Card Summary Grid -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div class="p-3 rounded-xl bg-[#F8F9FA] border border-[#E5E7EB]">
+                <p class="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">Opening Bal</p>
+                <p id="stmtOpeningBal" class="mt-1 text-sm sm:text-base font-bold tabular-nums text-[#111827]">₹0.00</p>
+              </div>
+              <div class="p-3 rounded-xl bg-green-50/70 border border-green-100">
+                <p class="text-[10px] font-semibold uppercase tracking-wider text-[#16A34A]">Total Credit</p>
+                <p id="stmtTotalCredit" class="mt-1 text-sm sm:text-base font-bold tabular-nums text-[#16A34A]">₹0.00</p>
+              </div>
+              <div class="p-3 rounded-xl bg-red-50/70 border border-red-100">
+                <p class="text-[10px] font-semibold uppercase tracking-wider text-[#DC2626]">Total Debit</p>
+                <p id="stmtTotalDebit" class="mt-1 text-sm sm:text-base font-bold tabular-nums text-[#DC2626]">₹0.00</p>
+              </div>
+              <div class="p-3 rounded-xl bg-[#111827] text-white">
+                <p class="text-[10px] font-semibold uppercase tracking-wider text-gray-300">Closing Bal</p>
+                <p id="stmtClosingBal" class="mt-1 text-sm sm:text-base font-bold tabular-nums">₹0.00</p>
+              </div>
+            </div>
+
+            <!-- TDS & Full Payable Strip -->
+            <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-indigo-50/50 border border-indigo-100 text-xs">
+              <span id="stmtTdsSummary" class="font-medium text-indigo-800">TDS / Co. Side: ₹0.00</span>
+              <span id="stmtTargetSummary" class="font-semibold text-[#111827]">Full Payable: —</span>
+            </div>
+
+            <!-- Compact Width-Fit Ledger Statement Table (Date & Time | Balance | Info) -->
+            <div class="border border-[#E5E7EB] rounded-xl overflow-hidden">
+              <table class="w-full table-fixed text-left border-collapse">
+                <thead>
+                  <tr class="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                    <th class="py-2.5 px-3 w-[46%]">Date & Time</th>
+                    <th class="py-2.5 px-2 w-[38%] text-right">Balance</th>
+                    <th class="py-2.5 px-2 w-[16%] text-center no-print">Info</th>
+                  </tr>
+                </thead>
+                <tbody id="stmtTableBody" class="divide-y divide-[#E5E7EB] text-xs"></tbody>
+              </table>
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 5: TRANSACTION DETAIL & REMARKS POPUP ==================== -->
+  <div id="txDetailModal" class="fixed inset-0 z-[60] hidden">
+    <div id="txDetailBackdrop" class="absolute inset-0 bg-black/50 backdrop-blur-[2px]"></div>
+    <div class="relative min-h-screen flex items-end sm:items-center justify-center p-0 sm:p-4 pointer-events-none">
+      <div class="pointer-events-auto w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl border border-[#E5E7EB] shadow-2xl overflow-hidden animate-slide-up">
+        <div class="px-5 pt-5 pb-4 border-b border-[#E5E7EB] flex items-center justify-between">
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="txPopTypeBadge" class="px-2 py-0.5 text-[11px] font-bold uppercase rounded-md bg-green-50 text-[#16A34A]">Credit</span>
+              <h3 class="text-base font-bold text-[#111827]">Transaction Details</h3>
+            </div>
+            <p id="txPopCustomerMeta" class="text-xs text-[#6B7280] mt-0.5">A001 • Customer Name</p>
+          </div>
+          <button id="closeTxDetailBtn" type="button" class="p-2 rounded-xl text-[#6B7280] hover:text-[#111827] hover:bg-gray-100">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="p-5 space-y-4">
+          <div class="p-4 rounded-2xl bg-[#F8F9FA] border border-[#E5E7EB] space-y-2.5 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-[#6B7280]">Date & Time</span>
+              <span id="txPopDateTime" class="font-semibold text-[#111827]">—</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-[#6B7280]">Transaction Amount</span>
+              <span id="txPopAmount" class="text-base font-bold tabular-nums text-[#111827]">₹0.00</span>
+            </div>
+            <div id="txPopTdsRow" class="hidden flex items-center justify-between text-indigo-700">
+              <span>TDS / Company Side</span>
+              <span id="txPopTds" class="font-semibold tabular-nums">₹0.00</span>
+            </div>
+            <div id="txPopNetRow" class="hidden flex items-center justify-between text-[#111827]">
+              <span>Net Cash Handed Over</span>
+              <span id="txPopNetGiven" class="font-semibold tabular-nums">₹0.00</span>
+            </div>
+            <div id="txPopRunningRow" class="pt-2 border-t border-[#E5E7EB] flex items-center justify-between">
+              <span class="font-semibold text-[#6B7280]">Running Balance</span>
+              <span id="txPopRunningBal" class="font-bold tabular-nums text-[#111827]">₹0.00</span>
+            </div>
+          </div>
+
+          <form id="txPopRemarksForm" class="space-y-2.5">
+            <label for="txPopRemarksInput" class="block text-xs font-semibold uppercase tracking-wider text-[#6B7280]">Remarks</label>
+            <textarea id="txPopRemarksInput" rows="3" placeholder="Add or edit transaction remarks..."
+              class="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E5E7EB] rounded-xl text-[#111827] focus:outline-none focus:ring-2 focus:ring-gray-200 resize-none"></textarea>
+            <button type="submit" class="w-full py-3 rounded-xl bg-[#111827] hover:bg-gray-800 text-white text-xs font-semibold shadow-sm transition-all">
+              Save Remarks
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: RESET DATA CONFIRMATION ==================== -->
+  <div id="resetModal" class="fixed inset-0 z-50 hidden">
+    <div id="resetModalBackdrop" class="absolute inset-0 bg-black/40 backdrop-blur-[2px]"></div>
+    <div class="relative min-h-screen flex items-center justify-center p-4 pointer-events-none">
+      <div class="pointer-events-auto w-full max-w-sm bg-white rounded-2xl border border-[#E5E7EB] shadow-2xl p-6 animate-slide-up">
+        <h3 class="text-base font-bold text-[#111827]">Reset Ledger Data?</h3>
+        <p class="text-sm text-[#6B7280] mt-1.5">
+          Choose to clear all data (restarting at <span class="font-semibold text-[#111827]">A001</span>) or restore the 4 sample accounts.
+        </p>
+        <div class="mt-5 flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2">
+          <button id="cancelResetBtn" type="button" class="px-3.5 py-2.5 rounded-xl text-xs font-semibold text-[#6B7280] hover:bg-gray-100">Cancel</button>
+          <button id="reseedSampleBtn" type="button" class="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-[#F8F9FA] border border-[#E5E7EB] text-[#111827] hover:bg-gray-100">Restore Samples</button>
+          <button id="confirmResetBtn" type="button" class="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-[#DC2626] hover:bg-red-700 text-white">Clear All</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 hidden">
+    <div class="bg-[#111827] text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg">
+      <span id="toastMessage">Saved</span>
+    </div>
+  </div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'minimal_ledger_app_v3';
+
+      // --- State ---
+      let state = {
+        customers: [],      // { id, name, mobile, address, dueMode, dueAmount, dueDate, requestedAmount, tdsAmount, fullPayable, createdAt }
+        transactions: [],   // { id, customerId, type: 'credit'|'debit', amount, tds, note, timestamp }
+        profile: {
+          businessName: 'Ledger',
+          ownerName: '',
+          phone: '',
+          upiId: ''
+        },
+        privacyMode: false,
+        activeView: 'home',
+        timeframe: 'ALL',
+        searchQuery: '',
+        dashFilter: 'all',       // 'all'|'overdue'|'daily'|'weekly'|'monthly'|'yearly'
+        remFilter: 'all',
+        reportPeriod: 'this_month',
+        reportTxType: 'all'
+      };
+
+      // Modal & Sheet state
+      let addSelectedDueMode = 'weekly';
+      let addFullPayableManuallyEdited = false;
+      let editCustomerId = null;
+      let editSelectedDueMode = 'weekly';
+      let newlyRegisteredCustomer = null;
+      let step2SelectedType = null;
+      let activeDetailCustomerId = null;
+      let detailSelectedType = null;
+      let detailTxSearch = '';
+      let isSheetFullscreen = false;
+      let activeStatementCustomerId = null;
+      let statementPeriod = 'all';
+      let stmtTxSearch = '';
+      let activeTxPopupId = null;
+      let deferredPwaPrompt = null;
+
+      // --- Helpers: Date & Formatting ---
+      function toYMD(date) {
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        const d = String(date.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function addDaysYMD(offsetDays) {
+        const d = new Date();
+        d.setHours(0, 0, 0, 0);
+        d.setDate(d.getDate() + offsetDays);
+        return toYMD(d);
+      }
+
+      function advanceDateByMode(baseYmd, mode) {
+        const d = baseYmd ? new Date(baseYmd + 'T00:00:00') : new Date();
+        d.setHours(0, 0, 0, 0);
+        if (mode === 'daily') d.setDate(d.getDate() + 1);
+        else if (mode === 'weekly') d.setDate(d.getDate() + 7);
+        else if (mode === 'monthly') d.setMonth(d.getMonth() + 1);
+        else if (mode === 'yearly') d.setFullYear(d.getFullYear() + 1);
+        else d.setDate(d.getDate() + 7);
+        return toYMD(d);
+      }
+
+      function capitalize(s) {
+        return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+      }
+
+      function formatINR(amount, includeSign = false) {
+        if (state.privacyMode) return '••••••';
+        const absVal = Math.abs(amount);
+        const formatted = absVal.toLocaleString('en-IN', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        });
+        if (amount < 0) return `-₹${formatted}`;
+        if (includeSign && amount > 0) return `+₹${formatted}`;
+        return `₹${formatted}`;
+      }
+
+      function formatINRPlain(amount) {
+        return '₹' + Math.abs(amount).toLocaleString('en-IN', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        });
+      }
+
+      function formatDateShort(ts) {
+        return new Date(ts).toLocaleDateString('en-IN', {
+          day: '2-digit', month: 'short', year: 'numeric'
+        });
+      }
+
+      function formatDateTime(ts) {
+        return new Date(ts).toLocaleDateString('en-IN', {
+          day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
+        });
+      }
+
+      function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const toast = document.getElementById('toast');
+        document.getElementById('toastMessage').textContent = msg;
+        toast.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.add('hidden'), 2600);
+      }
+
+      // --- Sequential ID Generator (A001 -> A999 -> B001 -> ... -> Z999) ---
+      function getNextCustomerId() {
+        if (state.customers.length === 0) return 'A001';
+        const lastId = state.customers[state.customers.length - 1].id;
+        const letterCode = lastId.charCodeAt(0);
+        const numberPart = parseInt(lastId.slice(1), 10);
+        if (numberPart < 999) {
+          return String.fromCharCode(letterCode) + String(numberPart + 1).padStart(3, '0');
+        } else if (letterCode < 90) {
+          return String.fromCharCode(letterCode + 1) + '001';
+        }
+        return null;
+      }
+
+      // --- Customer Balance & Due Status ---
+      function getCustomerSummary(customerId) {
+        let credit = 0, debit = 0, tds = 0;
+        for (const tx of state.transactions) {
+          if (tx.customerId === customerId) {
+            if (tx.type === 'credit') credit += tx.amount;
+            else {
+              debit += tx.amount;
+              tds += (tx.tds || 0);
+            }
+          }
+        }
+        return { credit, debit, tds, net: credit - debit };
+      }
+
+      function getDueStatus(customer, netBalance) {
+        const { credit } = getCustomerSummary(customer.id);
+        const target = customer.fullPayable || 0;
+        const hasPending = target > 0 ? credit < target : netBalance < 0;
+        if (!hasPending || !customer.dueDate) {
+          return { status: 'none', days: 0, label: '', badgeClass: '' };
+        }
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const [y, m, d] = customer.dueDate.split('-').map(Number);
+        const due = new Date(y, m - 1, d);
+        due.setHours(0, 0, 0, 0);
+        const diffDays = Math.round((due - today) / (1000 * 60 * 60 * 24));
+
+        if (diffDays < 0) {
+          const overdueDays = Math.abs(diffDays);
+          return {
+            status: 'overdue',
+            days: overdueDays,
+            label: `Overdue by ${overdueDays}d`,
+            badgeClass: 'bg-red-50 text-[#DC2626] border border-red-200'
+          };
+        } else if (diffDays === 0) {
+          return {
+            status: 'today',
+            days: 0,
+            label: 'Due Today',
+            badgeClass: 'bg-amber-50 text-amber-700 border border-amber-200'
+          };
+        } else {
+          return {
+            status: 'upcoming',
+            days: diffDays,
+            label: `Due in ${diffDays}d`,
+            badgeClass: 'bg-blue-50 text-blue-700 border border-blue-200'
+          };
+        }
+      }
+
+      // --- WhatsApp Integration ---
+      function openWhatsAppReminder(customer) {
+        const { net } = getCustomerSummary(customer.id);
+        const pendingAmt = net < 0 ? Math.abs(net) : 0;
+        const dueInfo = getDueStatus(customer, net);
+
+        let dueText = '';
+        if (dueInfo.status === 'overdue') {
+          dueText = ` (Overdue by ${dueInfo.days} day${dueInfo.days > 1 ? 's' : ''}, due on ${customer.dueDate})`;
+        } else if (dueInfo.status === 'today') {
+          dueText = ` (Due today, ${customer.dueDate})`;
+        } else if (dueInfo.status === 'upcoming') {
+          dueText = ` (Due on ${customer.dueDate})`;
+        }
+
+        const msg = pendingAmt > 0
+          ? `Hello ${customer.name} (${customer.id}), this is a polite payment reminder for your pending balance of ${formatINRPlain(pendingAmt)}${dueText}. Kindly clear it at your earliest convenience. Thank you!`
+          : `Hello ${customer.name} (${customer.id}), your current ledger account balance is settled (${formatINRPlain(net)}). Thank you!`;
+
+        const encoded = encodeURIComponent(msg);
+        const digits = (customer.mobile || '').replace(/\D/g, '');
+        let url = `https://wa.me/?text=${encoded}`;
+        if (digits.length === 10) {
+          url = `https://wa.me/91${digits}?text=${encoded}`;
+        } else if (digits.length > 10) {
+          url = `https://wa.me/${digits}?text=${encoded}`;
+        }
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+
+      // --- Sample Data Seeding (3 Realistic Accounts) ---
+      function seedSampleData() {
+        const now = new Date();
+        const msDay = 86400000;
+        const todayTs = now.getTime() - 3600000;
+        const yesterdayTs = now.getTime() - msDay - 7200000;
+        const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 14, 15, 0).getTime();
+        const fyStartYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+        const thisFyEarlier = new Date(fyStartYear, 3, 12, 10, 15).getTime();
+
+        state.customers = [
+          {
+            id: 'A001', name: 'Karthik Sundaram', mobile: '9840123456', address: 'Anna Nagar, Chennai',
+            dueMode: 'daily', dueAmount: 100, dueDate: addDaysYMD(-3),
+            requestedAmount: 1000, tdsAmount: 50, fullPayable: 1000,
+            createdAt: new Date(thisFyEarlier).toISOString()
+          },
+          {
+            id: 'A002', name: 'Meena Textiles', mobile: '9884567890', address: 'T. Nagar, Chennai',
+            dueMode: 'weekly', dueAmount: 1000, dueDate: addDaysYMD(0),
+            requestedAmount: 10000, tdsAmount: 500, fullPayable: 11000,
+            createdAt: new Date(prevMonthDate).toISOString()
+          },
+          {
+            id: 'A003', name: 'Arjun Traders', mobile: '9790112233', address: 'Adyar, Chennai',
+            dueMode: 'monthly', dueAmount: 2500, dueDate: addDaysYMD(5),
+            requestedAmount: 20000, tdsAmount: 1000, fullPayable: 22500,
+            createdAt: new Date(yesterdayTs).toISOString()
+          }
+        ];
+
+        state.transactions = [
+          { id: 'tx_s1', customerId: 'A001', type: 'debit', amount: 1000, tds: 50, note: 'Disbursed ₹950 (TDS ₹50)', timestamp: thisFyEarlier },
+          { id: 'tx_s2', customerId: 'A001', type: 'credit', amount: 300, tds: 0, note: 'Daily Installment x3', timestamp: yesterdayTs },
+          { id: 'tx_s3', customerId: 'A002', type: 'debit', amount: 10000, tds: 500, note: 'Disbursed ₹9,500 (TDS ₹500)', timestamp: prevMonthDate },
+          { id: 'tx_s4', customerId: 'A002', type: 'credit', amount: 4000, tds: 0, note: 'Weekly Collection', timestamp: todayTs },
+          { id: 'tx_s5', customerId: 'A003', type: 'debit', amount: 20000, tds: 1000, note: 'Disbursed ₹19,000 (TDS ₹1,000)', timestamp: yesterdayTs },
+          { id: 'tx_s6', customerId: 'A003', type: 'credit', amount: 2500, tds: 0, note: 'Month 1 Installment', timestamp: todayTs }
+        ];
+        saveState();
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            state.customers = Array.isArray(parsed.customers) ? parsed.customers : [];
+            state.transactions = Array.isArray(parsed.transactions) ? parsed.transactions : [];
+            state.privacyMode = Boolean(parsed.privacyMode);
+            if (parsed.profile) {
+              state.profile = Object.assign({ businessName: 'Ledger', ownerName: '', phone: '', upiId: '' }, parsed.profile);
+            }
+          } else {
+            seedSampleData();
+          }
+        } catch (err) {
+          seedSampleData();
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            customers: state.customers,
+            transactions: state.transactions,
+            profile: state.profile,
+            privacyMode: state.privacyMode
+          }));
+        } catch (err) {
+          console.error('Storage error:', err);
+        }
+      }
+
+      // =========================================================================
+      // NAVIGATION & GLOBAL BADGES
+      // =========================================================================
+      function switchView(viewName) {
+        state.activeView = viewName;
+        ['home', 'customers', 'reminders', 'reports', 'profile'].forEach(v => {
+          const el = document.getElementById(`view-${v}`);
+          if (el) el.classList.toggle('hidden', v !== viewName);
+        });
+
+        // Show mobile quick sub-nav only on Home / Reminders / Reports
+        const subNav = document.getElementById('mobileSubNav');
+        if (subNav) {
+          subNav.classList.toggle('hidden', viewName === 'customers' || viewName === 'profile');
+        }
+
+        // Desktop top nav styling
+        document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+          const isActive = btn.dataset.view === viewName;
+          btn.className = isActive
+            ? 'nav-tab-btn px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all bg-[#111827] text-white shadow-sm flex items-center gap-1.5'
+            : 'nav-tab-btn px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all text-[#6B7280] hover:text-[#111827] flex items-center gap-1.5';
+        });
+
+        // Mobile sub-nav styling
+        document.querySelectorAll('.sub-tab-btn').forEach(btn => {
+          const isActive = btn.dataset.view === viewName;
+          btn.className = isActive
+            ? 'sub-tab-btn flex-1 py-1.5 text-xs font-semibold rounded-xl transition-all bg-[#111827] text-white shadow-sm flex items-center justify-center gap-1.5'
+            : 'sub-tab-btn flex-1 py-1.5 text-xs font-semibold rounded-xl transition-all bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] flex items-center justify-center gap-1.5';
+        });
+
+        // Mobile bottom nav styling (Home highlights for home, reminders, reports)
+        const activeBottom = (viewName === 'customers' || viewName === 'profile') ? viewName : 'home';
+        document.querySelectorAll('.bottom-nav-btn').forEach(btn => {
+          const isActive = btn.dataset.view === activeBottom;
+          btn.className = isActive
+            ? 'bottom-nav-btn flex flex-col items-center justify-center gap-1 text-[#111827] font-semibold transition-colors'
+            : 'bottom-nav-btn flex flex-col items-center justify-center gap-1 text-[#6B7280] font-medium transition-colors';
+        });
+
+        renderAll();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+
+      function updateOverdueBadges() {
+        let overdueCount = 0;
+        for (const c of state.customers) {
+          const { net } = getCustomerSummary(c.id);
+          if (getDueStatus(c, net).status === 'overdue') overdueCount++;
+        }
+        document.querySelectorAll('.overdue-badge').forEach(el => {
+          el.textContent = overdueCount;
+          el.classList.toggle('hidden', overdueCount === 0);
+        });
+      }
+
+      // =========================================================================
+      // VIEW 1: DASHBOARD & SVG CHART
+      // =========================================================================
+      function renderChart() {
+        const now = Date.now();
+        const tfMap = {
+          '1D': 86400000,
+          '1W': 7 * 86400000,
+          '1M': 30 * 86400000,
+          '3M': 90 * 86400000,
+          '1Y': 365 * 86400000,
+          'ALL': Infinity
+        };
+        const cutoff = state.timeframe === 'ALL' ? 0 : now - tfMap[state.timeframe];
+        const sorted = [...state.transactions].sort((a, b) => a.timestamp - b.timestamp);
+
+        const chartLinePath = document.getElementById('chartLinePath');
+        const chartAreaPath = document.getElementById('chartAreaPath');
+        const chartEndDot = document.getElementById('chartEndDot');
+        const gradStopTop = document.getElementById('gradStopTop');
+        const gradStopBottom = document.getElementById('gradStopBottom');
+        const chartEmptyHint = document.getElementById('chartEmptyHint');
+
+        if (sorted.length === 0) {
+          chartLinePath.setAttribute('d', 'M 0 110 L 600 110');
+          chartAreaPath.setAttribute('d', 'M 0 110 L 600 110 L 600 160 L 0 160 Z');
+          chartLinePath.setAttribute('stroke', '#D1D5DB');
+          gradStopTop.setAttribute('stop-color', '#9CA3AF');
+          gradStopBottom.setAttribute('stop-color', '#9CA3AF');
+          chartEndDot.setAttribute('cx', '600');
+          chartEndDot.setAttribute('cy', '110');
+          chartEndDot.setAttribute('fill', '#9CA3AF');
+          chartEmptyHint.classList.remove('hidden');
+          return;
+        }
+
+        chartEmptyHint.classList.add('hidden');
+        let running = 0;
+        const points = [];
+        for (const tx of sorted) {
+          if (tx.timestamp < cutoff) running += tx.type === 'credit' ? tx.amount : -tx.amount;
+        }
+        points.push(running);
+        for (const tx of sorted) {
+          if (tx.timestamp >= cutoff) {
+            running += tx.type === 'credit' ? tx.amount : -tx.amount;
+            points.push(running);
+          }
+        }
+        if (points.length === 1) points.push(points[0]);
+
+        const width = 600, height = 160, padTop = 20, padBottom = 24, usableH = height - padTop - padBottom;
+        const minVal = Math.min(...points), maxVal = Math.max(...points), range = maxVal - minVal || 1;
+        const coords = points.map((val, idx) => ({
+          x: (idx / (points.length - 1)) * width,
+          y: padTop + (1 - (maxVal === minVal ? 0.5 : (val - minVal) / range)) * usableH
+        }));
+
+        let lineD = `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`;
+        for (let i = 1; i < coords.length; i++) {
+          const p = coords[i - 1], c = coords[i], cpX = ((p.x + c.x) / 2).toFixed(1);
+          lineD += ` C ${cpX} ${p.y.toFixed(1)}, ${cpX} ${c.y.toFixed(1)}, ${c.x.toFixed(1)} ${c.y.toFixed(1)}`;
+        }
+        const areaD = `${lineD} L ${width} ${height} L 0 ${height} Z`;
+        const finalBal = points[points.length - 1];
+        const color = finalBal > 0 ? '#16A34A' : finalBal < 0 ? '#DC2626' : '#111827';
+
+        chartLinePath.setAttribute('d', lineD);
+        chartAreaPath.setAttribute('d', areaD);
+        chartLinePath.setAttribute('stroke', color);
+        gradStopTop.setAttribute('stop-color', color);
+        gradStopBottom.setAttribute('stop-color', color);
+        const last = coords[coords.length - 1];
+        chartEndDot.setAttribute('cx', last.x.toFixed(1));
+        chartEndDot.setAttribute('cy', last.y.toFixed(1));
+        chartEndDot.setAttribute('fill', color);
+      }
+
+      function renderDashboard() {
+        let totalCredit = 0, totalDebit = 0, totalTds = 0;
+        for (const tx of state.transactions) {
+          if (tx.type === 'credit') totalCredit += tx.amount;
+          else {
+            totalDebit += tx.amount;
+            totalTds += (tx.tds || 0);
+          }
+        }
+        const net = totalCredit - totalDebit;
+
+        const netEl = document.getElementById('netBalanceDisplay');
+        netEl.textContent = formatINR(net);
+        netEl.className = `mt-1 text-3xl sm:text-4xl font-bold tracking-tight tabular-nums ${net < 0 ? 'text-[#DC2626]' : 'text-[#111827]'}`;
+        document.getElementById('totalCreditDisplay').textContent = formatINR(totalCredit);
+        document.getElementById('totalDebitDisplay').textContent = formatINR(totalDebit);
+        document.getElementById('totalTdsDisplay').textContent = formatINR(totalTds);
+
+        document.getElementById('eyeOpenIcon').classList.toggle('hidden', state.privacyMode);
+        document.getElementById('eyeClosedIcon').classList.toggle('hidden', !state.privacyMode);
+
+        const count = state.customers.length;
+        document.getElementById('customerCountBadge').textContent = `${count} ${count === 1 ? 'Customer' : 'Customers'}`;
+        renderChart();
+
+        // Render Recent Transactions on Home
+        const recentEl = document.getElementById('homeRecentTxList');
+        if (recentEl) {
+          const recentTxs = [...state.transactions].sort((a, b) => b.timestamp - a.timestamp).slice(0, 6);
+          if (recentTxs.length === 0) {
+            recentEl.innerHTML = `<div class="py-8 px-4 text-center text-xs text-[#6B7280]">No transactions recorded yet.</div>`;
+          } else {
+            recentEl.innerHTML = recentTxs.map(tx => {
+              const cust = state.customers.find(c => c.id === tx.customerId) || { id: tx.customerId, name: '' };
+              const isCr = tx.type === 'credit';
+              return `
+                <div class="px-4 sm:px-5 py-3 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                      <span class="px-1.5 py-0.5 text-[10px] font-bold font-mono rounded bg-[#F8F9FA] border border-[#E5E7EB]">${escapeHtml(cust.id)}</span>
+                      <span class="text-xs font-semibold text-[#111827] truncate">${escapeHtml(cust.name)}</span>
+                    </div>
+                    <p class="text-[11px] text-[#6B7280] truncate mt-0.5">${formatDateTime(tx.timestamp)}${tx.note ? ` • ${escapeHtml(tx.note)}` : ''}</p>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="text-xs sm:text-sm font-bold tabular-nums ${isCr ? 'text-[#16A34A]' : 'text-[#DC2626]'}">
+                      ${isCr ? '+' : '-'}${formatINR(tx.amount)}
+                    </span>
+                    <button type="button" data-tx-info-id="${escapeHtml(tx.id)}" title="Transaction Details"
+                      class="tx-info-btn w-7 h-7 rounded-full bg-[#F8F9FA] hover:bg-gray-200 border border-[#E5E7EB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition-colors">
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('');
+          }
+        }
+
+        const listEl = document.getElementById('customerListContainer');
+        const emptyEl = document.getElementById('emptyState');
+        const noResEl = document.getElementById('noSearchResults');
+
+        if (count === 0) {
+          listEl.innerHTML = '';
+          emptyEl.classList.remove('hidden');
+          noResEl.classList.add('hidden');
+          return;
+        }
+        emptyEl.classList.add('hidden');
+
+        const q = state.searchQuery.trim().toLowerCase();
+        const filtered = state.customers.filter(c => {
+          const matchesQuery = c.id.toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || (c.mobile && c.mobile.toLowerCase().includes(q));
+          if (!matchesQuery) return false;
+          if (state.dashFilter === 'all') return true;
+          if (state.dashFilter === 'overdue') return getDueStatus(c, getCustomerSummary(c.id).net).status === 'overdue';
+          return (c.dueMode || 'weekly') === state.dashFilter;
+        });
+
+        if (filtered.length === 0) {
+          listEl.innerHTML = '';
+          noResEl.classList.remove('hidden');
+          return;
+        }
+        noResEl.classList.add('hidden');
+
+        listEl.innerHTML = [...filtered].reverse().map(c => {
+          const { credit, net: cNet } = getCustomerSummary(c.id);
+          const due = getDueStatus(c, cNet);
+          const balColor = cNet > 0 ? 'text-[#16A34A]' : cNet < 0 ? 'text-[#DC2626]' : 'text-[#6B7280]';
+          const target = c.fullPayable || 0;
+          const pct = target > 0 ? Math.min(100, Math.round((credit / target) * 100)) : 0;
+
+          return `
+            <div class="px-4 sm:px-5 py-4 hover:bg-[#F8F9FA] transition-colors space-y-2">
+              <div class="flex items-center justify-between gap-3">
+                <button type="button" data-customer-id="${escapeHtml(c.id)}" class="customer-row flex-1 min-w-0 text-left flex items-center gap-3 focus:outline-none">
+                  <span class="shrink-0 px-2.5 py-1 text-xs font-bold font-mono rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] text-[#111827]">
+                    ${escapeHtml(c.id)}
+                  </span>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <p class="text-sm font-semibold text-[#111827] truncate">${escapeHtml(c.name)}</p>
+                      <span class="px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-gray-100 text-[#111827]">${capitalize(c.dueMode || 'weekly')}${c.dueAmount ? ` · ${formatINR(c.dueAmount)}` : ''}</span>
+                      ${due.label ? `<span class="px-1.5 py-0.5 text-[10px] font-semibold rounded-md ${due.badgeClass}">${due.label}</span>` : ''}
+                    </div>
+                    <p class="text-xs text-[#6B7280] truncate mt-0.5">${escapeHtml(c.mobile || c.address || 'No contact details')}</p>
+                  </div>
+                </button>
+
+                <div class="shrink-0 flex items-center gap-2">
+                  <button type="button" data-stmt-id="${escapeHtml(c.id)}" title="Account Statement"
+                    class="quick-statement-btn p-2 rounded-xl bg-[#F8F9FA] hover:bg-gray-200 text-[#6B7280] hover:text-[#111827] border border-[#E5E7EB] transition-colors">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+                    </svg>
+                  </button>
+                  <button type="button" data-edit-id="${escapeHtml(c.id)}" title="Edit Customer"
+                    class="quick-edit-btn p-2 rounded-xl bg-[#F8F9FA] hover:bg-gray-200 text-[#6B7280] hover:text-[#111827] border border-[#E5E7EB] transition-colors">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
+                    </svg>
+                  </button>
+                  <button type="button" data-customer-id="${escapeHtml(c.id)}" class="customer-row text-right focus:outline-none">
+                    <p class="text-sm font-bold tabular-nums ${balColor}">${formatINR(cNet, true)}</p>
+                    <p class="text-[11px] text-[#6B7280]">${cNet > 0 ? 'Credit' : cNet < 0 ? 'Debit' : 'Settled'}</p>
+                  </button>
+                </div>
+              </div>
+
+              ${target > 0 ? `
+                <div class="pl-0 sm:pl-14 space-y-1">
+                  <div class="flex items-center justify-between text-[11px] text-[#6B7280]">
+                    <span>Paid <strong class="text-[#111827]">${formatINR(credit)}</strong> of <strong class="text-[#111827]">${formatINR(target)}</strong></span>
+                    <span class="font-semibold text-[#16A34A]">${pct}%</span>
+                  </div>
+                  <div class="w-full h-1.5 rounded-full bg-gray-100 overflow-hidden">
+                    <div class="h-full bg-[#16A34A] rounded-full" style="width: ${pct}%"></div>
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+
+      // =========================================================================
+      // VIEW 2: REMINDERS & OVERDUE
+      // =========================================================================
+      function renderReminders() {
+        let totalOverdueAmt = 0, overdueAccounts = 0, upcomingAccounts = 0;
+        const pendingCustomers = [];
+
+        for (const c of state.customers) {
+          const { credit, net } = getCustomerSummary(c.id);
+          const remaining = c.fullPayable > 0 ? Math.max(0, c.fullPayable - credit) : (net < 0 ? Math.abs(net) : 0);
+          if (remaining > 0) {
+            const due = getDueStatus(c, net);
+            if (due.status === 'overdue') {
+              totalOverdueAmt += remaining;
+              overdueAccounts++;
+            } else if (due.status === 'upcoming' || due.status === 'today') {
+              upcomingAccounts++;
+            }
+            pendingCustomers.push({ customer: c, remaining, due });
+          }
+        }
+
+        // Sort: Overdue first, then Due Today, then Upcoming
+        const order = { overdue: 0, today: 1, upcoming: 2, none: 3 };
+        pendingCustomers.sort((a, b) => order[a.due.status] - order[b.due.status]);
+
+        document.getElementById('remTotalOverdue').textContent = formatINR(totalOverdueAmt);
+        document.getElementById('remOverdueCount').textContent = overdueAccounts;
+        document.getElementById('remUpcomingCount').textContent = upcomingAccounts;
+
+        const filtered = pendingCustomers.filter(item => state.remFilter === 'all' || item.due.status === state.remFilter);
+        const container = document.getElementById('remindersListContainer');
+        if (filtered.length === 0) {
+          container.innerHTML = `<div class="py-12 px-6 text-center text-sm text-[#6B7280]">No accounts in this reminder category.</div>`;
+          return;
+        }
+
+        container.innerHTML = filtered.map(({ customer: c, remaining, due }) => `
+          <div class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${due.status === 'overdue' ? 'bg-red-50/40' : ''}">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-2 py-0.5 text-xs font-bold font-mono rounded-md bg-white border border-[#E5E7EB]">${escapeHtml(c.id)}</span>
+                <button type="button" data-customer-id="${escapeHtml(c.id)}" class="customer-row text-sm font-semibold text-[#111827] hover:underline">${escapeHtml(c.name)}</button>
+                <span class="px-2 py-0.5 text-[10px] font-semibold rounded-md bg-gray-100 text-[#111827]">${capitalize(c.dueMode || 'weekly')}${c.dueAmount ? ` · ${formatINR(c.dueAmount)}` : ''}</span>
+                ${due.label ? `<span class="px-2 py-0.5 text-[11px] font-semibold rounded-md ${due.badgeClass}">${due.label}</span>` : ''}
+              </div>
+              <p class="text-xs text-[#6B7280] mt-1">
+                Remaining: <span class="font-bold text-[#DC2626] tabular-nums">${formatINR(remaining)}</span>
+                ${c.dueDate ? ` • Due: ${escapeHtml(c.dueDate)}` : ''}
+              </p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0 flex-wrap">
+              ${c.dueAmount > 0 ? `
+                <button type="button" data-record-due-id="${escapeHtml(c.id)}"
+                  class="record-due-btn px-3 py-2 rounded-xl bg-[#111827] hover:bg-gray-800 text-white text-xs font-semibold shadow-sm transition-all">
+                  Record Due Paid (${formatINR(c.dueAmount)})
+                </button>
+              ` : ''}
+              <button type="button" data-wa-id="${escapeHtml(c.id)}"
+                class="quick-wa-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#16A34A] hover:bg-green-700 text-white text-xs font-semibold shadow-sm transition-all">
+                WhatsApp
+              </button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // =========================================================================
+      // VIEW 3: REPORTS (6 INDIAN FY PERIODS)
+      // =========================================================================
+      function getReportDateRange(period) {
+        const now = new Date();
+        const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+        let start, end;
+
+        if (period === 'today') {
+          start = new Date(y, m, d, 0, 0, 0, 0);
+          end = new Date(y, m, d, 23, 59, 59, 999);
+        } else if (period === 'yesterday') {
+          start = new Date(y, m, d - 1, 0, 0, 0, 0);
+          end = new Date(y, m, d - 1, 23, 59, 59, 999);
+        } else if (period === 'this_month') {
+          start = new Date(y, m, 1, 0, 0, 0, 0);
+          end = new Date(y, m + 1, 0, 23, 59, 59, 999);
+        } else if (period === 'prev_month') {
+          start = new Date(y, m - 1, 1, 0, 0, 0, 0);
+          end = new Date(y, m, 0, 23, 59, 59, 999);
+        } else if (period === 'this_fy') {
+          // Indian FY: April 1 to March 31
+          const fyStartYear = m >= 3 ? y : y - 1;
+          start = new Date(fyStartYear, 3, 1, 0, 0, 0, 0);
+          end = new Date(fyStartYear + 1, 2, 31, 23, 59, 59, 999);
+        } else if (period === 'prev_fy') {
+          const fyStartYear = (m >= 3 ? y : y - 1) - 1;
+          start = new Date(fyStartYear, 3, 1, 0, 0, 0, 0);
+          end = new Date(fyStartYear + 1, 2, 31, 23, 59, 59, 999);
+        }
+
+        const label = `${formatDateShort(start.getTime())} – ${formatDateShort(end.getTime())}`;
+        return { start: start.getTime(), end: end.getTime(), label };
+      }
+
+      function renderReports() {
+        const { start, end, label } = getReportDateRange(state.reportPeriod);
+        document.getElementById('reportDateRangeLabel').textContent = label;
+
+        const periodTxs = state.transactions
+          .filter(tx => tx.timestamp >= start && tx.timestamp <= end)
+          .sort((a, b) => b.timestamp - a.timestamp);
+
+        let credit = 0, debit = 0, tds = 0;
+        const byCustomer = {};
+        for (const tx of periodTxs) {
+          if (tx.type === 'credit') credit += tx.amount;
+          else {
+            debit += tx.amount;
+            tds += (tx.tds || 0);
+          }
+          if (!byCustomer[tx.customerId]) byCustomer[tx.customerId] = { credit: 0, debit: 0, count: 0 };
+          byCustomer[tx.customerId][tx.type] += tx.amount;
+          byCustomer[tx.customerId].count++;
+        }
+
+        const net = credit - debit;
+        const totalVol = credit + debit;
+        const cPct = totalVol > 0 ? Math.round((credit / totalVol) * 100) : 0;
+        const dPct = totalVol > 0 ? 100 - cPct : 0;
+
+        document.getElementById('repCredit').textContent = formatINR(credit);
+        document.getElementById('repDebit').textContent = formatINR(debit);
+        document.getElementById('repTds').textContent = formatINR(tds);
+        const repNetEl = document.getElementById('repNet');
+        repNetEl.textContent = formatINR(net, true);
+        repNetEl.className = `mt-1 text-lg sm:text-xl font-bold tabular-nums ${net > 0 ? 'text-[#16A34A]' : net < 0 ? 'text-[#DC2626]' : 'text-[#111827]'}`;
+
+        document.getElementById('repCreditPct').textContent = `Credit ${cPct}%`;
+        document.getElementById('repDebitPct').textContent = `Debit ${dPct}%`;
+        document.getElementById('repCreditBar').style.width = `${totalVol > 0 ? cPct : 50}%`;
+        document.getElementById('repDebitBar').style.width = `${totalVol > 0 ? dPct : 50}%`;
+
+        // Customer Breakdown
+        const breakdownEl = document.getElementById('repCustomerBreakdown');
+        const cIds = Object.keys(byCustomer);
+        if (cIds.length === 0) {
+          breakdownEl.innerHTML = `<div class="py-8 px-5 text-center text-xs text-[#6B7280]">No customer activity in this period.</div>`;
+        } else {
+          breakdownEl.innerHTML = cIds.map(cid => {
+            const cust = state.customers.find(c => c.id === cid) || { id: cid, name: 'Unknown' };
+            const s = byCustomer[cid];
+            const cNet = s.credit - s.debit;
+            return `
+              <div class="px-5 py-3.5 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 text-[11px] font-bold font-mono rounded bg-[#F8F9FA] border border-[#E5E7EB]">${escapeHtml(cust.id)}</span>
+                    <span class="text-sm font-semibold text-[#111827] truncate">${escapeHtml(cust.name)}</span>
+                  </div>
+                  <p class="text-xs text-[#6B7280] mt-0.5">Cr: <span class="text-[#16A34A] font-medium">${formatINR(s.credit)}</span> • Dr: <span class="text-[#DC2626] font-medium">${formatINR(s.debit)}</span></p>
+                </div>
+                <span class="text-sm font-bold tabular-nums ${cNet >= 0 ? 'text-[#16A34A]' : 'text-[#DC2626]'}">${formatINR(cNet, true)}</span>
+              </div>
+            `;
+          }).join('');
+        }
+
+        // Period Transaction Log
+        const logEl = document.getElementById('repTxLog');
+        const filteredLog = periodTxs.filter(tx => state.reportTxType === 'all' || tx.type === state.reportTxType);
+        if (filteredLog.length === 0) {
+          logEl.innerHTML = `<div class="py-8 px-5 text-center text-xs text-[#6B7280]">No transactions found for this filter.</div>`;
+        } else {
+          logEl.innerHTML = filteredLog.map(tx => {
+            const cust = state.customers.find(c => c.id === tx.customerId) || { id: tx.customerId, name: '' };
+            const isCr = tx.type === 'credit';
+            return `
+              <div class="px-5 py-3.5 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full ${isCr ? 'bg-[#16A34A]' : 'bg-[#DC2626]'}"></span>
+                    <span class="text-xs font-bold font-mono text-[#111827]">${escapeHtml(cust.id)}</span>
+                    <span class="text-xs font-semibold text-[#111827] truncate">${escapeHtml(cust.name)}</span>
+                  </div>
+                  <p class="text-[11px] text-[#6B7280] mt-0.5">${formatDateTime(tx.timestamp)}${tx.note ? ` • ${escapeHtml(tx.note)}` : ''}</p>
+                </div>
+                <span class="shrink-0 text-sm font-bold tabular-nums ${isCr ? 'text-[#16A34A]' : 'text-[#DC2626]'}">
+                  ${isCr ? '+' : '-'}${formatINR(tx.amount)}
+                </span>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
+      // =========================================================================
+      // SWIPE-UP-TO-FULL-SCREEN CUSTOMER DETAIL SHEET
+      // =========================================================================
+      const detailModal = document.getElementById('customerDetailModal');
+      const detailPanel = document.getElementById('detailSheetPanel');
+      const detailHeader = document.getElementById('detailSheetHeader');
+
+      function setSheetFullscreen(full) {
+        isSheetFullscreen = full;
+        detailPanel.classList.toggle('sheet-fullscreen', full);
+        document.getElementById('expandIcon').classList.toggle('hidden', full);
+        document.getElementById('collapseIcon').classList.toggle('hidden', !full);
+        document.getElementById('sheetSwipeHint').textContent = full ? 'Swipe down to collapse' : 'Swipe up for full screen';
+      }
+
+      function openCustomerDetail(customerId) {
+        const customer = state.customers.find(c => c.id === customerId);
+        if (!customer) return;
+        activeDetailCustomerId = customerId;
+        detailSelectedType = null;
+        detailTxSearch = '';
+        const searchEl = document.getElementById('detailTxSearchInput');
+        if (searchEl) searchEl.value = '';
+        document.getElementById('detailQuickTxForm').classList.add('hidden');
+        setSheetFullscreen(false);
+        renderCustomerDetailContent();
+        detailModal.classList.remove('hidden');
+      }
+
+      function closeCustomerDetail() {
+        detailModal.classList.add('hidden');
+        setSheetFullscreen(false);
+      }
+
+      function renderCustomerDetailContent() {
+        const customer = state.customers.find(c => c.id === activeDetailCustomerId);
+        if (!customer) return;
+
+        document.getElementById('detailCustomerId').textContent = customer.id;
+        document.getElementById('detailCustomerName').textContent = customer.name;
+        const meta = [customer.mobile, customer.address].filter(Boolean).join(' • ');
+        document.getElementById('detailCustomerMeta').textContent = meta || 'No contact details';
+
+        const { credit, debit, tds, net } = getCustomerSummary(customer.id);
+        const netEl = document.getElementById('detailNetBalance');
+        netEl.textContent = formatINR(net, true);
+        netEl.className = `text-2xl font-bold tabular-nums mt-0.5 ${net > 0 ? 'text-[#16A34A]' : net < 0 ? 'text-[#DC2626]' : 'text-[#111827]'}`;
+        document.getElementById('detailTotalCredit').textContent = formatINR(credit);
+        document.getElementById('detailTotalDebit').textContent = formatINR(debit);
+
+        // TDS & Due Schedule Chips
+        const totalTdsVal = Math.max(tds, customer.tdsAmount || 0);
+        const netGivenVal = Math.max(0, (customer.requestedAmount || debit) - totalTdsVal);
+        document.getElementById('detailTdsChip').textContent = `TDS: ${formatINR(totalTdsVal)} | Given: ${formatINR(netGivenVal)}`;
+        document.getElementById('detailScheduleChip').textContent = `${capitalize(customer.dueMode || 'weekly')}${customer.dueAmount ? ` · ${formatINR(customer.dueAmount)}` : ''}`;
+
+        const due = getDueStatus(customer, net);
+        const dueBadgeEl = document.getElementById('detailDueBadge');
+        if (due.label) {
+          dueBadgeEl.textContent = due.label;
+          dueBadgeEl.className = `px-2 py-0.5 text-[11px] font-semibold rounded-md ${due.badgeClass}`;
+        } else if (customer.dueDate) {
+          dueBadgeEl.textContent = `Due: ${customer.dueDate}`;
+          dueBadgeEl.className = 'px-2 py-0.5 text-[11px] font-semibold rounded-md bg-gray-100 text-[#6B7280]';
+        } else {
+          dueBadgeEl.textContent = 'No Due Date';
+          dueBadgeEl.className = 'px-2 py-0.5 text-[11px] font-semibold rounded-md bg-gray-100 text-[#6B7280]';
+        }
+
+        // Full Repayment Progress Bar
+        const progressWrap = document.getElementById('detailProgressWrap');
+        const target = customer.fullPayable || 0;
+        if (target > 0) {
+          const pct = Math.min(100, Math.round((credit / target) * 100));
+          const rem = Math.max(0, target - credit);
+          progressWrap.classList.remove('hidden');
+          document.getElementById('detailProgressLabel').textContent = `Paid ${formatINR(credit)} of ${formatINR(target)} (${pct}%)`;
+          document.getElementById('detailRemainingLabel').textContent = `Remaining: ${formatINR(rem)}`;
+          document.getElementById('detailProgressBar').style.width = `${pct}%`;
+        } else {
+          progressWrap.classList.add('hidden');
+        }
+
+        // Transaction History (with search by remarks/amount/type)
+        const allCustomerTxs = state.transactions
+          .filter(t => t.customerId === customer.id)
+          .sort((a, b) => b.timestamp - a.timestamp);
+        const q = detailTxSearch.trim().toLowerCase();
+        const txs = q
+          ? allCustomerTxs.filter(tx =>
+              (tx.note || '').toLowerCase().includes(q) ||
+              tx.type.toLowerCase().includes(q) ||
+              String(tx.amount).includes(q) ||
+              formatDateTime(tx.timestamp).toLowerCase().includes(q)
+            )
+          : allCustomerTxs;
+
+        document.getElementById('detailTxCount').textContent = `${txs.length} ${txs.length === 1 ? 'entry' : 'entries'}`;
+
+        const txListEl = document.getElementById('detailTxList');
+        if (txs.length === 0) {
+          txListEl.innerHTML = `<div class="py-10 px-4 text-center text-xs text-[#6B7280]">${q ? 'No transactions match your search.' : 'No transactions yet. Tap Credit or Debit above.'}</div>`;
+        } else {
+          txListEl.innerHTML = txs.map(tx => {
+            const isCr = tx.type === 'credit';
+            return `
+              <div class="px-4 py-3.5 flex items-center justify-between gap-2.5">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="w-2 h-2 rounded-full ${isCr ? 'bg-[#16A34A]' : 'bg-[#DC2626]'}"></span>
+                    <span class="text-xs font-semibold uppercase tracking-wide ${isCr ? 'text-[#16A34A]' : 'text-[#DC2626]'}">${isCr ? 'Credit' : 'Debit'}</span>
+                    <span class="text-[11px] text-[#9CA3AF]">• ${formatDateTime(tx.timestamp)}</span>
+                  </div>
+                  ${tx.note ? `<p class="text-xs text-[#6B7280] mt-1 truncate">${escapeHtml(tx.note)}</p>` : `<p class="text-[11px] text-[#9CA3AF] italic mt-0.5">No remarks</p>`}
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="text-sm font-bold tabular-nums ${isCr ? 'text-[#16A34A]' : 'text-[#DC2626]'}">
+                    ${isCr ? '+' : '-'}${formatINR(tx.amount)}
+                  </span>
+                  <button type="button" data-tx-info-id="${escapeHtml(tx.id)}" title="View full details & remarks"
+                    class="tx-info-btn w-7 h-7 rounded-full bg-[#F8F9FA] hover:bg-gray-200 border border-[#E5E7EB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition-colors">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
+      function renderProfile() {
+        const p = state.profile;
+        document.getElementById('headerBrandTitle').textContent = p.businessName || 'Ledger';
+        const initials = (p.businessName || 'LG').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'LG';
+        document.getElementById('profileAvatarInitials').textContent = initials;
+        document.getElementById('profBusinessName').value = p.businessName || '';
+        document.getElementById('profOwnerName').value = p.ownerName || '';
+        document.getElementById('profPhone').value = p.phone || '';
+        document.getElementById('profUpi').value = p.upiId || '';
+      }
+
+      function renderAll() {
+        updateOverdueBadges();
+        renderProfile();
+        renderDashboard();
+        renderReminders();
+        renderReports();
+      }
+
+      // =========================================================================
+      // CUSTOMER ACCOUNT STATEMENT (PER CUSTOMER — WIDTH-FIT + INFO POPUP)
+      // =========================================================================
+      // CUSTOMER ACCOUNT STATEMENT (PER CUSTOMER)
+      // =========================================================================
+      const statementModal = document.getElementById('customerStatementModal');
+
+      function getStatementDateRange(period) {
+        if (period === 'all') {
+          return { start: 0, end: Infinity, label: 'All Time' };
+        }
+        return getReportDateRange(period);
+      }
+
+      function computeCustomerStatementData(customerId, period) {
+        const { start, end, label } = getStatementDateRange(period);
+        const allTxs = state.transactions
+          .filter(t => t.customerId === customerId)
+          .sort((a, b) => a.timestamp - b.timestamp);
+
+        let openingBal = 0;
+        let periodCredit = 0;
+        let periodDebit = 0;
+        let periodTds = 0;
+        const rows = [];
+
+        for (const tx of allTxs) {
+          const delta = tx.type === 'credit' ? tx.amount : -tx.amount;
+          if (tx.timestamp < start) {
+            openingBal += delta;
+          } else if (tx.timestamp <= end) {
+            if (tx.type === 'credit') periodCredit += tx.amount;
+            else {
+              periodDebit += tx.amount;
+              periodTds += (tx.tds || 0);
+            }
+            const runningBal = (rows.length > 0 ? rows[rows.length - 1].runningBal : openingBal) + delta;
+            rows.push({ tx, runningBal });
+          }
+        }
+
+        const closingBal = openingBal + periodCredit - periodDebit;
+        return { label, openingBal, periodCredit, periodDebit, periodTds, closingBal, rows };
+      }
+
+      function renderCustomerStatement() {
+        const c = state.customers.find(x => x.id === activeStatementCustomerId);
+        if (!c) return;
+
+        const data = computeCustomerStatementData(c.id, statementPeriod);
+        const overall = getCustomerSummary(c.id);
+
+        document.getElementById('stmtTopIdBadge').textContent = c.id;
+        document.getElementById('stmtCustomerId').textContent = c.id;
+        document.getElementById('stmtCustomerName').textContent = c.name;
+        const contact = [c.mobile, c.address].filter(Boolean).join(' • ');
+        document.getElementById('stmtCustomerContact').textContent = contact || 'No contact details';
+
+        document.getElementById('stmtPeriodLabel').textContent = `Period: ${data.label}`;
+        document.getElementById('stmtScheduleMeta').textContent = `Plan: ${capitalize(c.dueMode || 'weekly')}${c.dueAmount ? ` (${formatINRPlain(c.dueAmount)})` : ''}${c.dueDate ? ` · Next Due: ${c.dueDate}` : ''}`;
+        document.getElementById('stmtGeneratedAt').textContent = `Generated: ${formatDateShort(Date.now())}`;
+
+        document.getElementById('stmtOpeningBal').textContent = formatINR(data.openingBal, true);
+        document.getElementById('stmtTotalCredit').textContent = formatINR(data.periodCredit);
+        document.getElementById('stmtTotalDebit').textContent = formatINR(data.periodDebit);
+        document.getElementById('stmtClosingBal').textContent = formatINR(data.closingBal, true);
+
+        const totalTdsShown = statementPeriod === 'all' ? Math.max(data.periodTds, c.tdsAmount || 0) : data.periodTds;
+        document.getElementById('stmtTdsSummary').textContent = `TDS / Company Side: ${formatINR(totalTdsShown)}`;
+
+        if (c.fullPayable > 0) {
+          const rem = Math.max(0, c.fullPayable - overall.credit);
+          document.getElementById('stmtTargetSummary').textContent = `Paid ${formatINR(overall.credit)} / ${formatINR(c.fullPayable)} (Rem: ${formatINR(rem)})`;
+        } else {
+          document.getElementById('stmtTargetSummary').textContent = `Total Entries: ${data.rows.length}`;
+        }
+
+        const tbody = document.getElementById('stmtTableBody');
+        let html = '';
+
+        const q = stmtTxSearch.trim().toLowerCase();
+        const filteredRows = q
+          ? data.rows.filter(({ tx }) =>
+              (tx.note || '').toLowerCase().includes(q) ||
+              tx.type.toLowerCase().includes(q) ||
+              String(tx.amount).includes(q) ||
+              formatDateTime(tx.timestamp).toLowerCase().includes(q)
+            )
+          : data.rows;
+
+        if (statementPeriod !== 'all' && !q) {
+          html += `
+            <tr class="bg-[#F8F9FA]/70 font-medium text-[#6B7280]">
+              <td class="py-2.5 px-3 truncate">Opening Balance</td>
+              <td class="py-2.5 px-2 text-right font-semibold tabular-nums text-[#111827]">${formatINR(data.openingBal, true)}</td>
+              <td class="py-2.5 px-2 text-center no-print">—</td>
+            </tr>
+          `;
+        }
+
+        if (filteredRows.length === 0) {
+          html += `
+            <tr>
+              <td colspan="3" class="py-8 px-4 text-center text-[#6B7280]">${q ? 'No matching transactions found.' : 'No transactions recorded in this period.'}</td>
+            </tr>
+          `;
+        } else {
+          html += filteredRows.map(({ tx, runningBal }) => {
+            const isCr = tx.type === 'credit';
+            const balColor = runningBal > 0 ? 'text-[#16A34A]' : runningBal < 0 ? 'text-[#DC2626]' : 'text-[#111827]';
+            const amtColor = isCr ? 'text-[#16A34A]' : 'text-[#DC2626]';
+            return `
+              <tr class="hover:bg-[#F8F9FA]/60">
+                <td class="py-2.5 px-3 align-middle">
+                  <div class="font-semibold text-[#111827] text-[11px] sm:text-xs leading-tight">${formatDateTime(tx.timestamp)}</div>
+                  <div class="text-[10px] font-semibold mt-0.5 ${amtColor}">
+                    ${isCr ? 'CR +' : 'DR -'}${formatINR(tx.amount)}
+                  </div>
+                </td>
+                <td class="py-2.5 px-2 text-right align-middle font-bold tabular-nums text-xs sm:text-sm ${balColor} truncate">
+                  ${formatINR(runningBal, true)}
+                </td>
+                <td class="py-2.5 px-2 text-center align-middle no-print">
+                  <button type="button" data-tx-info-id="${escapeHtml(tx.id)}" data-tx-running="${runningBal}" title="View full details & remarks"
+                    class="tx-info-btn mx-auto w-7 h-7 rounded-full bg-[#F8F9FA] hover:bg-gray-200 border border-[#E5E7EB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition-colors">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
+                    </svg>
+                  </button>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        }
+
+        tbody.innerHTML = html;
+      }
+
+      function openCustomerStatement(customerId) {
+        if (!state.customers.find(x => x.id === customerId)) return;
+        activeStatementCustomerId = customerId;
+        statementPeriod = 'all';
+        stmtTxSearch = '';
+        const stmtSearchEl = document.getElementById('stmtSearchInput');
+        if (stmtSearchEl) stmtSearchEl.value = '';
+        document.querySelectorAll('.stmt-period-btn').forEach(b => {
+          b.className = b.dataset.stmtPeriod === 'all'
+            ? 'stmt-period-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#111827] text-white whitespace-nowrap'
+            : 'stmt-period-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] whitespace-nowrap';
+        });
+        renderCustomerStatement();
+        statementModal.classList.remove('hidden');
+      }
+
+      function closeCustomerStatement() {
+        statementModal.classList.add('hidden');
+      }
+
+      // =========================================================================
+      // TRANSACTION DETAIL & REMARKS POPUP
+      // =========================================================================
+      const txDetailModal = document.getElementById('txDetailModal');
+
+      function openTxDetailPopup(txId, runningBalOpt) {
+        const tx = state.transactions.find(t => t.id === txId);
+        if (!tx) return;
+        activeTxPopupId = txId;
+        const cust = state.customers.find(c => c.id === tx.customerId) || { id: tx.customerId, name: 'Unknown' };
+        const isCr = tx.type === 'credit';
+
+        const badge = document.getElementById('txPopTypeBadge');
+        badge.textContent = isCr ? 'Credit (+)' : 'Debit (-)';
+        badge.className = `px-2 py-0.5 text-[11px] font-bold uppercase rounded-md ${isCr ? 'bg-green-50 text-[#16A34A]' : 'bg-red-50 text-[#DC2626]'}`;
+
+        document.getElementById('txPopCustomerMeta').textContent = `${cust.id} • ${cust.name}`;
+        document.getElementById('txPopDateTime').textContent = new Date(tx.timestamp).toLocaleString('en-IN', {
+          day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+        });
+
+        const amtEl = document.getElementById('txPopAmount');
+        amtEl.textContent = `${isCr ? '+' : '-'}${formatINR(tx.amount)}`;
+        amtEl.className = `text-base font-bold tabular-nums ${isCr ? 'text-[#16A34A]' : 'text-[#DC2626]'}`;
+
+        const tdsRow = document.getElementById('txPopTdsRow');
+        const netRow = document.getElementById('txPopNetRow');
+        if (!isCr && tx.tds > 0) {
+          tdsRow.classList.remove('hidden');
+          netRow.classList.remove('hidden');
+          document.getElementById('txPopTds').textContent = formatINR(tx.tds);
+          document.getElementById('txPopNetGiven').textContent = formatINR(Math.max(0, tx.amount - tx.tds));
+        } else {
+          tdsRow.classList.add('hidden');
+          netRow.classList.add('hidden');
+        }
+
+        // Compute running balance up to this transaction if not passed
+        let runBal = runningBalOpt;
+        if (runBal === undefined || isNaN(runBal)) {
+          const sorted = state.transactions
+            .filter(t => t.customerId === tx.customerId)
+            .sort((a, b) => a.timestamp - b.timestamp);
+          runBal = 0;
+          for (const item of sorted) {
+            runBal += item.type === 'credit' ? item.amount : -item.amount;
+            if (item.id === tx.id) break;
+          }
+        }
+        const runEl = document.getElementById('txPopRunningBal');
+        runEl.textContent = formatINR(runBal, true);
+        runEl.className = `font-bold tabular-nums ${runBal > 0 ? 'text-[#16A34A]' : runBal < 0 ? 'text-[#DC2626]' : 'text-[#111827]'}`;
+
+        document.getElementById('txPopRemarksInput').value = tx.note || '';
+        txDetailModal.classList.remove('hidden');
+      }
+
+      function closeTxDetailPopup() {
+        txDetailModal.classList.add('hidden');
+        activeTxPopupId = null;
+      }
+
+      document.getElementById('closeTxDetailBtn').addEventListener('click', closeTxDetailPopup);
+      document.getElementById('txDetailBackdrop').addEventListener('click', closeTxDetailPopup);
+
+      document.getElementById('txPopRemarksForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const tx = state.transactions.find(t => t.id === activeTxPopupId);
+        if (!tx) return;
+        tx.note = document.getElementById('txPopRemarksInput').value.trim();
+        saveState();
+        renderAll();
+        if (!detailModal.classList.contains('hidden')) renderCustomerDetailContent();
+        if (!statementModal.classList.contains('hidden')) renderCustomerStatement();
+        closeTxDetailPopup();
+        showToast('Remarks updated');
+      });
+
+      document.getElementById('detailTxSearchInput').addEventListener('input', (e) => {
+        detailTxSearch = e.target.value;
+        renderCustomerDetailContent();
+      });
+
+      document.getElementById('stmtSearchInput').addEventListener('input', (e) => {
+        stmtTxSearch = e.target.value;
+        renderCustomerStatement();
+      });
+
+      document.getElementById('detailStatementBtn').addEventListener('click', () => {
+        if (activeDetailCustomerId) openCustomerStatement(activeDetailCustomerId);
+      });
+      document.getElementById('closeStatementModalBtn').addEventListener('click', closeCustomerStatement);
+      document.getElementById('statementModalBackdrop').addEventListener('click', closeCustomerStatement);
+
+      document.getElementById('statementPeriodPills').addEventListener('click', (e) => {
+        const btn = e.target.closest('.stmt-period-btn');
+        if (!btn) return;
+        statementPeriod = btn.dataset.stmtPeriod;
+        document.querySelectorAll('.stmt-period-btn').forEach(b => {
+          b.className = b === btn
+            ? 'stmt-period-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#111827] text-white whitespace-nowrap'
+            : 'stmt-period-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] whitespace-nowrap';
+        });
+        renderCustomerStatement();
+      });
+
+      document.getElementById('printStatementBtn').addEventListener('click', () => {
+        window.print();
+      });
+
+      document.getElementById('statementCsvBtn').addEventListener('click', () => {
+        const c = state.customers.find(x => x.id === activeStatementCustomerId);
+        if (!c) return;
+        const data = computeCustomerStatementData(c.id, statementPeriod);
+        const csvRows = [
+          ['Customer Statement', `${c.id} - ${c.name}`, `Period: ${data.label}`],
+          [],
+          ['Date', 'Type', 'Particulars / Note', 'Debit (INR)', 'Credit (INR)', 'TDS (INR)', 'Running Balance (INR)']
+        ];
+        if (statementPeriod !== 'all') {
+          csvRows.push(['', 'OPENING', 'Opening Balance Brought Forward', '', '', '', data.openingBal.toFixed(2)]);
+        }
+        data.rows.forEach(({ tx, runningBal }) => {
+          csvRows.push([
+            new Date(tx.timestamp).toLocaleString('en-IN'),
+            tx.type.toUpperCase(),
+            `"${(tx.note || '').replace(/"/g, '""')}"`,
+            tx.type === 'debit' ? tx.amount.toFixed(2) : '',
+            tx.type === 'credit' ? tx.amount.toFixed(2) : '',
+            (tx.tds || 0).toFixed(2),
+            runningBal.toFixed(2)
+          ]);
+        });
+        csvRows.push([]);
+        csvRows.push(['TOTAL', '', '', data.periodDebit.toFixed(2), data.periodCredit.toFixed(2), data.periodTds.toFixed(2), data.closingBal.toFixed(2)]);
+
+        const csv = csvRows.map(r => r.join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${c.id}_${c.name.replace(/\s+/g, '_')}_statement_${statementPeriod}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast(`Statement CSV downloaded for ${c.id}`);
+      });
+
+      document.getElementById('statementWaBtn').addEventListener('click', () => {
+        const c = state.customers.find(x => x.id === activeStatementCustomerId);
+        if (!c) return;
+        const data = computeCustomerStatementData(c.id, statementPeriod);
+        const recentLines = data.rows.slice(-8).map(({ tx, runningBal }) => {
+          const sign = tx.type === 'credit' ? '+' : '-';
+          return `• ${formatDateShort(tx.timestamp)}: ${sign}${formatINRPlain(tx.amount)} (Bal: ${runningBal < 0 ? '-' : ''}${formatINRPlain(runningBal)})`;
+        }).join('\n');
+
+        const msg = `*Account Statement — ${c.name} (${c.id})*\n` +
+          `Period: ${data.label}\n` +
+          `Opening Balance: ${data.openingBal < 0 ? '-' : ''}${formatINRPlain(data.openingBal)}\n` +
+          `Total Credit: +${formatINRPlain(data.periodCredit)}\n` +
+          `Total Debit: -${formatINRPlain(data.periodDebit)}\n` +
+          (data.periodTds > 0 ? `TDS / Co. Side: ${formatINRPlain(data.periodTds)}\n` : '') +
+          `*Closing Balance: ${data.closingBal < 0 ? '-' : ''}${formatINRPlain(data.closingBal)}*\n` +
+          (recentLines ? `\n*Recent Entries:*\n${recentLines}` : '');
+
+        const encoded = encodeURIComponent(msg);
+        const digits = (c.mobile || '').replace(/\D/g, '');
+        let url = `https://wa.me/?text=${encoded}`;
+        if (digits.length === 10) url = `https://wa.me/91${digits}?text=${encoded}`;
+        else if (digits.length > 10) url = `https://wa.me/${digits}?text=${encoded}`;
+        window.open(url, '_blank', 'noopener,noreferrer');
+      });
+
+      // --- Swipe-Up-to-Full-Screen Gesture Logic ---
+      let dragStartY = 0;
+      let isDraggingSheet = false;
+
+      function handleDragStart(clientY) {
+        isDraggingSheet = true;
+        dragStartY = clientY;
+        detailPanel.classList.add('sheet-dragging');
+      }
+
+      function handleDragEnd(clientY) {
+        if (!isDraggingSheet) return;
+        isDraggingSheet = false;
+        detailPanel.classList.remove('sheet-dragging');
+        const deltaY = clientY - dragStartY;
+        if (deltaY < -40) {
+          setSheetFullscreen(true);
+        } else if (deltaY > 40) {
+          if (isSheetFullscreen) setSheetFullscreen(false);
+          else closeCustomerDetail();
+        }
+      }
+
+      detailHeader.addEventListener('touchstart', (e) => {
+        if (e.target.closest('button')) return;
+        handleDragStart(e.touches[0].clientY);
+      }, { passive: true });
+
+      detailHeader.addEventListener('touchend', (e) => {
+        if (!isDraggingSheet) return;
+        handleDragEnd(e.changedTouches[0].clientY);
+      }, { passive: true });
+
+      document.getElementById('sheetDragHandle').addEventListener('mousedown', (e) => {
+        handleDragStart(e.clientY);
+      });
+      window.addEventListener('mouseup', (e) => {
+        if (isDraggingSheet) handleDragEnd(e.clientY);
+      });
+
+      document.getElementById('toggleFullscreenBtn').addEventListener('click', () => {
+        setSheetFullscreen(!isSheetFullscreen);
+      });
+
+      // --- Navigation, Privacy & Filter Listeners ---
+      document.querySelectorAll('.nav-tab-btn, .sub-tab-btn, .bottom-nav-btn, .nav-jump-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (btn.dataset.view) switchView(btn.dataset.view);
+        });
+      });
+
+      // Profile Form & Actions
+      document.getElementById('profileForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        state.profile = {
+          businessName: document.getElementById('profBusinessName').value.trim() || 'Ledger',
+          ownerName: document.getElementById('profOwnerName').value.trim(),
+          phone: document.getElementById('profPhone').value.trim(),
+          upiId: document.getElementById('profUpi').value.trim()
+        };
+        saveState();
+        renderProfile();
+        showToast('Profile saved');
+      });
+
+      document.getElementById('exportBackupJsonBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ledger-backup-${toYMD(new Date())}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('JSON backup downloaded');
+      });
+
+      document.getElementById('profileResetDataBtn').addEventListener('click', () => {
+        resetModal.classList.remove('hidden');
+      });
+
+      // --- PWA Manifest, Service Worker & Install Prompt ---
+      function initPWA() {
+        try {
+          const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#111827"/><path d="M128 128h104v104H128zM280 128h104v104H280zM128 280h104v104H128zM280 332h104" stroke="#ffffff" stroke-width="32" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
+          const iconDataUri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+          document.getElementById('pwaAppleIcon').setAttribute('href', iconDataUri);
+
+          const manifest = {
+            name: state.profile.businessName || 'Ledger — Customer Account Book',
+            short_name: 'Ledger',
+            description: 'Customer Ledger, Due Reminders, TDS & Indian FY Reports',
+            start_url: '.',
+            display: 'standalone',
+            background_color: '#F8F9FA',
+            theme_color: '#111827',
+            icons: [
+              { src: iconDataUri, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+              { src: iconDataUri, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+            ]
+          };
+          const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+          document.getElementById('pwaManifestLink').setAttribute('href', URL.createObjectURL(manifestBlob));
+
+          if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+            const swCode = `
+              const CACHE = 'ledger-pwa-v1';
+              self.addEventListener('install', e => self.skipWaiting());
+              self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+              self.addEventListener('fetch', e => {
+                e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+              });
+            `;
+            const swBlob = new Blob([swCode], { type: 'application/javascript' });
+            navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+          }
+        } catch (err) {
+          console.warn('PWA init skipped:', err);
+        }
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPwaPrompt = e;
+        const headerBtn = document.getElementById('headerInstallPwaBtn');
+        headerBtn.classList.remove('hidden');
+        headerBtn.classList.add('inline-flex');
+        document.getElementById('pwaStatusText').textContent = 'Ready to install directly to your home screen!';
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredPwaPrompt = null;
+        document.getElementById('headerInstallPwaBtn').classList.add('hidden');
+        document.getElementById('pwaStatusBadge').textContent = 'Installed';
+        showToast('Ledger App installed!');
+      });
+
+      async function triggerPwaInstall() {
+        if (deferredPwaPrompt) {
+          deferredPwaPrompt.prompt();
+          await deferredPwaPrompt.userChoice;
+          deferredPwaPrompt = null;
+        } else {
+          showToast('Use browser menu → "Add to Home Screen" to install');
+        }
+      }
+
+      document.getElementById('headerInstallPwaBtn').addEventListener('click', triggerPwaInstall);
+      document.getElementById('profileInstallPwaBtn').addEventListener('click', triggerPwaInstall);
+
+      document.getElementById('privacyToggleBtn').addEventListener('click', () => {
+        state.privacyMode = !state.privacyMode;
+        saveState();
+        renderAll();
+        if (!detailModal.classList.contains('hidden')) renderCustomerDetailContent();
+      });
+
+      document.getElementById('timeframePills').addEventListener('click', (e) => {
+        const btn = e.target.closest('.tf-btn');
+        if (!btn) return;
+        state.timeframe = btn.dataset.tf;
+        document.querySelectorAll('.tf-btn').forEach(b => {
+          b.className = b === btn
+            ? 'tf-btn px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all bg-[#111827] text-white shadow-sm'
+            : 'tf-btn px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all text-[#6B7280] hover:text-[#111827]';
+        });
+        renderChart();
+      });
+
+      document.getElementById('searchInput').addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderDashboard();
+      });
+
+      document.getElementById('dashFilterPills').addEventListener('click', (e) => {
+        const btn = e.target.closest('.dash-filter-btn');
+        if (!btn) return;
+        state.dashFilter = btn.dataset.filter;
+        document.querySelectorAll('.dash-filter-btn').forEach(b => {
+          b.className = b === btn
+            ? 'dash-filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#111827] text-white transition-all whitespace-nowrap'
+            : 'dash-filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] hover:text-[#111827] transition-all whitespace-nowrap';
+        });
+        renderDashboard();
+      });
+
+      document.getElementById('remFilterPills').addEventListener('click', (e) => {
+        const btn = e.target.closest('.rem-filter-btn');
+        if (!btn) return;
+        state.remFilter = btn.dataset.remFilter;
+        document.querySelectorAll('.rem-filter-btn').forEach(b => {
+          b.className = b === btn
+            ? 'rem-filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#111827] text-white whitespace-nowrap'
+            : 'rem-filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] whitespace-nowrap';
+        });
+        renderReminders();
+      });
+
+      document.getElementById('reportPeriodPills').addEventListener('click', (e) => {
+        const btn = e.target.closest('.rep-period-btn');
+        if (!btn) return;
+        state.reportPeriod = btn.dataset.period;
+        document.querySelectorAll('.rep-period-btn').forEach(b => {
+          b.className = b === btn
+            ? 'rep-period-btn px-3.5 py-2 text-xs font-semibold rounded-xl bg-[#111827] text-white whitespace-nowrap transition-all'
+            : 'rep-period-btn px-3.5 py-2 text-xs font-semibold rounded-xl bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB] whitespace-nowrap transition-all';
+        });
+        renderReports();
+      });
+
+      document.getElementById('repTxTypePills').addEventListener('click', (e) => {
+        const btn = e.target.closest('.rep-tx-type-btn');
+        if (!btn) return;
+        state.reportTxType = btn.dataset.txType;
+        document.querySelectorAll('.rep-tx-type-btn').forEach(b => {
+          b.className = b === btn
+            ? 'rep-tx-type-btn px-3 py-1 text-xs font-semibold rounded-lg bg-[#111827] text-white'
+            : 'rep-tx-type-btn px-3 py-1 text-xs font-semibold rounded-lg text-[#6B7280]';
+        });
+        renderReports();
+      });
+
+      // Reports: Export CSV (includes TDS column)
+      document.getElementById('exportCsvBtn').addEventListener('click', () => {
+        const { start, end, label } = getReportDateRange(state.reportPeriod);
+        const txs = state.transactions.filter(t => t.timestamp >= start && t.timestamp <= end);
+        const rows = [['Date', 'Customer ID', 'Customer Name', 'Type', 'Amount (INR)', 'TDS / Co. Side (INR)', 'Note']];
+        txs.forEach(t => {
+          const c = state.customers.find(x => x.id === t.customerId) || { name: '' };
+          rows.push([
+            new Date(t.timestamp).toLocaleString('en-IN'),
+            t.customerId,
+            `"${(c.name || '').replace(/"/g, '""')}"`,
+            t.type.toUpperCase(),
+            t.amount.toFixed(2),
+            (t.tds || 0).toFixed(2),
+            `"${(t.note || '').replace(/"/g, '""')}"`
+          ]);
+        });
+        const csv = rows.map(r => r.join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ledger-report-${state.reportPeriod}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast(`CSV exported (${label})`);
+      });
+
+      // Reports: Share on WhatsApp
+      document.getElementById('shareReportWaBtn').addEventListener('click', () => {
+        const { start, end, label } = getReportDateRange(state.reportPeriod);
+        const txs = state.transactions.filter(t => t.timestamp >= start && t.timestamp <= end);
+        let cr = 0, dr = 0, tds = 0;
+        txs.forEach(t => {
+          if (t.type === 'credit') cr += t.amount;
+          else {
+            dr += t.amount;
+            tds += (t.tds || 0);
+          }
+        });
+        const net = cr - dr;
+        const biz = state.profile.businessName || 'Ledger';
+        const msg = `*${biz} Report (${label})*\n` +
+          `Credit Collected: +${formatINRPlain(cr)}\n` +
+          `Debit Disbursed: -${formatINRPlain(dr)}\n` +
+          `TDS / Company Side: ${formatINRPlain(tds)}\n` +
+          `Net Cash Flow: ${net < 0 ? '-' : '+'}${formatINRPlain(net)}\n` +
+          `Transactions: ${txs.length}`;
+        window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+      });
+
+      // Global Delegated Clicks (Customer Row, Edit, Record Due Paid, WhatsApp, Tx Info Popup)
+      document.body.addEventListener('click', (e) => {
+        const txInfoBtn = e.target.closest('.tx-info-btn');
+        if (txInfoBtn) {
+          e.stopPropagation();
+          const runAttr = txInfoBtn.dataset.txRunning;
+          openTxDetailPopup(txInfoBtn.dataset.txInfoId, runAttr !== undefined ? parseFloat(runAttr) : undefined);
+          return;
+        }
+        const waBtn = e.target.closest('.quick-wa-btn');
+        if (waBtn) {
+          const cust = state.customers.find(c => c.id === waBtn.dataset.waId);
+          if (cust) openWhatsAppReminder(cust);
+          return;
+        }
+        const stmtBtn = e.target.closest('.quick-statement-btn');
+        if (stmtBtn) {
+          openCustomerStatement(stmtBtn.dataset.stmtId);
+          return;
+        }
+        const editBtn = e.target.closest('.quick-edit-btn');
+        if (editBtn) {
+          openEditModal(editBtn.dataset.editId);
+          return;
+        }
+        const recDueBtn = e.target.closest('.record-due-btn');
+        if (recDueBtn) {
+          const cust = state.customers.find(c => c.id === recDueBtn.dataset.recordDueId);
+          if (cust && cust.dueAmount > 0) {
+            state.transactions.push({
+              id: 'tx_' + Date.now(),
+              customerId: cust.id,
+              type: 'credit',
+              amount: cust.dueAmount,
+              tds: 0,
+              note: `${capitalize(cust.dueMode || 'weekly')} Due Paid`,
+              timestamp: Date.now()
+            });
+            cust.dueDate = advanceDateByMode(cust.dueDate, cust.dueMode || 'weekly');
+            saveState();
+            renderAll();
+            showToast(`Recorded ${formatINR(cust.dueAmount)} for ${cust.id} · Next due: ${cust.dueDate}`);
+          }
+          return;
+        }
+        const row = e.target.closest('.customer-row');
+        if (row) {
+          openCustomerDetail(row.dataset.customerId);
+        }
+      });
+
+      // --- Add Customer Modal: Live TDS Calculator & Due Mode ---
+      const addModal = document.getElementById('addCustomerModal');
+      function updateAddTdsCalc() {
+        const req = parseFloat(document.getElementById('customerRequestedInput').value) || 0;
+        const tds = parseFloat(document.getElementById('customerTdsInput').value) || 0;
+        const netGiven = Math.max(0, req - tds);
+        document.getElementById('addCalcRequested').textContent = formatINRPlain(req);
+        document.getElementById('addCalcTds').textContent = `- ${formatINRPlain(tds)}`;
+        document.getElementById('addCalcNetGiven').textContent = formatINRPlain(netGiven);
+        if (!addFullPayableManuallyEdited) {
+          document.getElementById('customerFullPayableInput').value = req > 0 ? req : '';
+        }
+      }
+
+      document.getElementById('customerRequestedInput').addEventListener('input', updateAddTdsCalc);
+      document.getElementById('customerTdsInput').addEventListener('input', updateAddTdsCalc);
+      document.getElementById('customerFullPayableInput').addEventListener('input', () => {
+        addFullPayableManuallyEdited = true;
+      });
+      document.querySelectorAll('.add-tds-pct').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const req = parseFloat(document.getElementById('customerRequestedInput').value) || 0;
+          const pct = parseFloat(btn.dataset.tdsPct);
+          document.getElementById('customerTdsInput').value = req > 0 ? ((req * pct) / 100).toFixed(2) : '';
+          updateAddTdsCalc();
+        });
+      });
+
+      document.getElementById('addDueModePills').addEventListener('click', (e) => {
+        const btn = e.target.closest('.add-mode-btn');
+        if (!btn) return;
+        addSelectedDueMode = btn.dataset.mode;
+        document.querySelectorAll('.add-mode-btn').forEach(b => {
+          b.className = b === btn
+            ? 'add-mode-btn py-2 text-xs font-semibold rounded-xl bg-[#111827] text-white border border-[#111827] transition-all'
+            : 'add-mode-btn py-2 text-xs font-semibold rounded-xl bg-white text-[#6B7280] border border-[#E5E7EB] transition-all';
+        });
+        document.getElementById('customerDueDateInput').value = advanceDateByMode('', addSelectedDueMode);
+      });
+
+      function openAddModal() {
+        const nextId = getNextCustomerId();
+        if (!nextId) { showToast('Maximum ID Z999 reached.'); return; }
+        document.getElementById('nextCustomerIdBadge').textContent = nextId;
+        document.getElementById('registerCustomerForm').reset();
+        addSelectedDueMode = 'weekly';
+        addFullPayableManuallyEdited = false;
+        document.getElementById('customerDueDateInput').value = advanceDateByMode('', 'weekly');
+        document.querySelectorAll('.add-mode-btn').forEach(b => {
+          b.className = b.dataset.mode === 'weekly'
+            ? 'add-mode-btn py-2 text-xs font-semibold rounded-xl bg-[#111827] text-white border border-[#111827] transition-all'
+            : 'add-mode-btn py-2 text-xs font-semibold rounded-xl bg-white text-[#6B7280] border border-[#E5E7EB] transition-all';
+        });
+        updateAddTdsCalc();
+        document.getElementById('modalStep1').classList.remove('hidden');
+        document.getElementById('modalStep2').classList.add('hidden');
+        document.getElementById('step2TransactionForm').classList.add('hidden');
+        document.getElementById('step2TransactionForm').reset();
+        newlyRegisteredCustomer = null;
+        step2SelectedType = null;
+        addModal.classList.remove('hidden');
+        setTimeout(() => document.getElementById('customerNameInput').focus(), 80);
+      }
+
+      document.getElementById('headerAddCustomerBtn').addEventListener('click', openAddModal);
+      document.getElementById('mobileFabAddBtn').addEventListener('click', openAddModal);
+      document.getElementById('emptyAddCustomerBtn').addEventListener('click', openAddModal);
+      document.getElementById('closeAddModalBtn1').addEventListener('click', () => addModal.classList.add('hidden'));
+      document.getElementById('addModalBackdrop').addEventListener('click', () => addModal.classList.add('hidden'));
+
+      document.getElementById('registerCustomerForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('customerNameInput').value.trim();
+        if (!name) return;
+        const nextId = getNextCustomerId();
+        const reqAmt = parseFloat(document.getElementById('customerRequestedInput').value) || 0;
+        const tdsAmt = parseFloat(document.getElementById('customerTdsInput').value) || 0;
+        const fullPay = parseFloat(document.getElementById('customerFullPayableInput').value) || reqAmt;
+
+        const newCust = {
+          id: nextId,
+          name,
+          mobile: document.getElementById('customerMobileInput').value.trim(),
+          address: document.getElementById('customerAddressInput').value.trim(),
+          dueMode: addSelectedDueMode,
+          dueAmount: parseFloat(document.getElementById('customerDueAmountInput').value) || 0,
+          dueDate: document.getElementById('customerDueDateInput').value || '',
+          requestedAmount: reqAmt,
+          tdsAmount: tdsAmt,
+          fullPayable: fullPay,
+          createdAt: new Date().toISOString()
+        };
+        state.customers.push(newCust);
+        saveState();
+        renderAll();
+
+        newlyRegisteredCustomer = newCust;
+        document.getElementById('step2Title').textContent = `${newCust.id} — Registered!`;
+        document.getElementById('step2Subtitle').textContent = newCust.name;
+        document.getElementById('modalStep1').classList.add('hidden');
+        document.getElementById('modalStep2').classList.remove('hidden');
+
+        // Pre-fill Debit if Requested Amount was provided in Step 1
+        const hintEl = document.getElementById('step2DisburseHint');
+        if (reqAmt > 0) {
+          selectStep2('debit');
+          document.getElementById('step2AmountInput').value = reqAmt;
+          document.getElementById('step2TdsInput').value = tdsAmt > 0 ? tdsAmt : '';
+          const netGiven = Math.max(0, reqAmt - tdsAmt);
+          document.getElementById('step2NoteInput').value = tdsAmt > 0
+            ? `Disbursed ${formatINRPlain(netGiven)} (TDS ${formatINRPlain(tdsAmt)})`
+            : 'Opening Disbursement';
+          hintEl.textContent = `Pre-filled: Net Handed Over ${formatINRPlain(netGiven)} · TDS ${formatINRPlain(tdsAmt)} · Full Target ${formatINRPlain(fullPay)}`;
+          hintEl.classList.remove('hidden');
+        } else {
+          hintEl.classList.add('hidden');
+        }
+      });
+
+      function selectStep2(type) {
+        step2SelectedType = type;
+        const crBtn = document.getElementById('step2CreditBtn');
+        const drBtn = document.getElementById('step2DebitBtn');
+        const saveBtn = document.getElementById('step2SaveTxBtn');
+        crBtn.className = type === 'credit'
+          ? 'flex flex-col items-center justify-center gap-1 py-4 px-3 rounded-2xl border-2 border-[#16A34A] bg-[#16A34A] text-white shadow-md'
+          : 'flex flex-col items-center justify-center gap-1 py-4 px-3 rounded-2xl border-2 border-[#16A34A] bg-green-50/70 text-[#16A34A]';
+        drBtn.className = type === 'debit'
+          ? 'flex flex-col items-center justify-center gap-1 py-4 px-3 rounded-2xl border-2 border-[#DC2626] bg-[#DC2626] text-white shadow-md'
+          : 'flex flex-col items-center justify-center gap-1 py-4 px-3 rounded-2xl border-2 border-[#DC2626] bg-red-50/70 text-[#DC2626]';
+        saveBtn.textContent = type === 'credit' ? 'Save Credit' : 'Save Debit';
+        saveBtn.className = `w-full py-3.5 rounded-xl text-white text-sm font-semibold shadow-sm ${type === 'credit' ? 'bg-[#16A34A] hover:bg-green-700' : 'bg-[#DC2626] hover:bg-red-700'}`;
+        document.getElementById('step2TdsWrap').classList.toggle('hidden', type !== 'debit');
+        document.getElementById('step2TransactionForm').classList.remove('hidden');
+        document.getElementById('step2AmountInput').focus();
+      }
+
+      document.getElementById('step2CreditBtn').addEventListener('click', () => selectStep2('credit'));
+      document.getElementById('step2DebitBtn').addEventListener('click', () => selectStep2('debit'));
+      document.getElementById('step2SkipBtn').addEventListener('click', () => {
+        addModal.classList.add('hidden');
+        showToast(`${newlyRegisteredCustomer.id} added`);
+      });
+
+      document.getElementById('step2TransactionForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const amt = parseFloat(document.getElementById('step2AmountInput').value);
+        const tds = step2SelectedType === 'debit' ? (parseFloat(document.getElementById('step2TdsInput').value) || 0) : 0;
+        if (!newlyRegisteredCustomer || !step2SelectedType || isNaN(amt) || amt <= 0) return;
+
+        state.transactions.push({
+          id: 'tx_' + Date.now(),
+          customerId: newlyRegisteredCustomer.id,
+          type: step2SelectedType,
+          amount: Math.round(amt * 100) / 100,
+          tds: Math.round(tds * 100) / 100,
+          note: document.getElementById('step2NoteInput').value.trim(),
+          timestamp: Date.now()
+        });
+        saveState();
+        renderAll();
+        addModal.classList.add('hidden');
+        showToast(`Entry saved for ${newlyRegisteredCustomer.id}`);
+      });
+
+      // --- PATCH / Edit Customer Modal ---
+      const editModal = document.getElementById('editCustomerModal');
+      function openEditModal(cid) {
+        const c = state.customers.find(x => x.id === cid);
+        if (!c) return;
+        editCustomerId = cid;
+        editSelectedDueMode = c.dueMode || 'weekly';
+        document.getElementById('editCustomerIdBadge').textContent = c.id;
+        document.getElementById('editNameInput').value = c.name || '';
+        document.getElementById('editMobileInput').value = c.mobile || '';
+        document.getElementById('editAddressInput').value = c.address || '';
+        document.getElementById('editDueAmountInput').value = c.dueAmount || '';
+        document.getElementById('editDueDateInput').value = c.dueDate || '';
+        document.getElementById('editRequestedInput').value = c.requestedAmount || '';
+        document.getElementById('editTdsInput').value = c.tdsAmount || '';
+        document.getElementById('editFullPayableInput').value = c.fullPayable || '';
+
+        document.querySelectorAll('.edit-mode-btn').forEach(b => {
+          b.className = b.dataset.mode === editSelectedDueMode
+            ? 'edit-mode-btn py-2 text-xs font-semibold rounded-xl bg-[#111827] text-white border border-[#111827]'
+            : 'edit-mode-btn py-2 text-xs font-semibold rounded-xl bg-white text-[#6B7280] border border-[#E5E7EB]';
+        });
+        editModal.classList.remove('hidden');
+      }
+
+      document.getElementById('editDueModePills').addEventListener('click', (e) => {
+        const btn = e.target.closest('.edit-mode-btn');
+        if (!btn) return;
+        editSelectedDueMode = btn.dataset.mode;
+        document.querySelectorAll('.edit-mode-btn').forEach(b => {
+          b.className = b === btn
+            ? 'edit-mode-btn py-2 text-xs font-semibold rounded-xl bg-[#111827] text-white border border-[#111827]'
+            : 'edit-mode-btn py-2 text-xs font-semibold rounded-xl bg-white text-[#6B7280] border border-[#E5E7EB]';
+        });
+      });
+
+      document.getElementById('closeEditModalBtn').addEventListener('click', () => editModal.classList.add('hidden'));
+      document.getElementById('editModalBackdrop').addEventListener('click', () => editModal.classList.add('hidden'));
+      document.getElementById('detailEditCustomerBtn').addEventListener('click', () => {
+        if (activeDetailCustomerId) openEditModal(activeDetailCustomerId);
+      });
+
+      document.getElementById('editCustomerForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const c = state.customers.find(x => x.id === editCustomerId);
+        if (!c) return;
+        c.name = document.getElementById('editNameInput').value.trim() || c.name;
+        c.mobile = document.getElementById('editMobileInput').value.trim();
+        c.address = document.getElementById('editAddressInput').value.trim();
+        c.dueMode = editSelectedDueMode;
+        c.dueAmount = parseFloat(document.getElementById('editDueAmountInput').value) || 0;
+        c.dueDate = document.getElementById('editDueDateInput').value || '';
+        c.requestedAmount = parseFloat(document.getElementById('editRequestedInput').value) || 0;
+        c.tdsAmount = parseFloat(document.getElementById('editTdsInput').value) || 0;
+        c.fullPayable = parseFloat(document.getElementById('editFullPayableInput').value) || 0;
+
+        saveState();
+        editModal.classList.add('hidden');
+        renderAll();
+        if (!detailModal.classList.contains('hidden') && activeDetailCustomerId === c.id) {
+          renderCustomerDetailContent();
+        }
+        showToast(`${c.id} updated successfully`);
+      });
+
+      // Detail Sheet Controls
+      document.getElementById('closeDetailModalBtn').addEventListener('click', closeCustomerDetail);
+      document.getElementById('detailModalBackdrop').addEventListener('click', closeCustomerDetail);
+      document.getElementById('detailWhatsappBtn').addEventListener('click', () => {
+        const c = state.customers.find(x => x.id === activeDetailCustomerId);
+        if (c) openWhatsAppReminder(c);
+      });
+
+      function updateDetailDebitHint() {
+        const amt = parseFloat(document.getElementById('detailAmountInput').value) || 0;
+        const tds = parseFloat(document.getElementById('detailTdsInput').value) || 0;
+        const hint = document.getElementById('detailDebitNetHint');
+        if (detailSelectedType === 'debit' && tds > 0) {
+          hint.textContent = `Net Cash Handed Over: ${formatINRPlain(Math.max(0, amt - tds))} · TDS / Co. Side: ${formatINRPlain(tds)}`;
+          hint.classList.remove('hidden');
+        } else {
+          hint.classList.add('hidden');
+        }
+      }
+      document.getElementById('detailAmountInput').addEventListener('input', updateDetailDebitHint);
+      document.getElementById('detailTdsInput').addEventListener('input', updateDetailDebitHint);
+
+      function openDetailForm(type) {
+        const c = state.customers.find(x => x.id === activeDetailCustomerId);
+        if (!c) return;
+        detailSelectedType = type;
+        const form = document.getElementById('detailQuickTxForm');
+        form.reset();
+        form.classList.remove('hidden');
+
+        const heading = document.getElementById('detailFormHeading');
+        const btn = document.getElementById('detailSaveTxBtn');
+        heading.textContent = type === 'credit' ? 'New Credit (+ Received)' : 'New Debit (- Given)';
+        heading.className = `text-xs font-bold uppercase tracking-wider ${type === 'credit' ? 'text-[#16A34A]' : 'text-[#DC2626]'}`;
+        btn.textContent = type === 'credit' ? 'Save Credit' : 'Save Debit';
+        btn.className = `w-full py-2.5 rounded-xl text-white text-sm font-semibold ${type === 'credit' ? 'bg-[#16A34A] hover:bg-green-700' : 'bg-[#DC2626] hover:bg-red-700'}`;
+
+        // Credit helpers vs Debit TDS
+        const crHelpers = document.getElementById('detailCreditHelpers');
+        const fillBtn = document.getElementById('fillDueAmountBtn');
+        const drTdsWrap = document.getElementById('detailDebitTdsWrap');
+        document.getElementById('detailDebitNetHint').classList.add('hidden');
+
+        if (type === 'credit') {
+          crHelpers.classList.remove('hidden');
+          drTdsWrap.classList.add('hidden');
+          document.getElementById('advanceDueLabel').textContent = `Advance next due date by 1 ${capitalize(c.dueMode || 'weekly')}`;
+          if (c.dueAmount > 0) {
+            fillBtn.textContent = `Fill Due Amount (${formatINR(c.dueAmount)})`;
+            fillBtn.classList.remove('hidden');
+          } else {
+            fillBtn.classList.add('hidden');
+          }
+        } else {
+          crHelpers.classList.add('hidden');
+          drTdsWrap.classList.remove('hidden');
+        }
+        document.getElementById('detailAmountInput').focus();
+      }
+
+      document.getElementById('fillDueAmountBtn').addEventListener('click', () => {
+        const c = state.customers.find(x => x.id === activeDetailCustomerId);
+        if (c && c.dueAmount > 0) {
+          document.getElementById('detailAmountInput').value = c.dueAmount;
+          document.getElementById('detailNoteInput').value = `${capitalize(c.dueMode || 'weekly')} Installment`;
+        }
+      });
+
+      document.getElementById('detailCreditBtn').addEventListener('click', () => openDetailForm('credit'));
+      document.getElementById('detailDebitBtn').addEventListener('click', () => openDetailForm('debit'));
+      document.getElementById('cancelDetailTxBtn').addEventListener('click', () => document.getElementById('detailQuickTxForm').classList.add('hidden'));
+
+      document.getElementById('detailQuickTxForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const c = state.customers.find(x => x.id === activeDetailCustomerId);
+        const amt = parseFloat(document.getElementById('detailAmountInput').value);
+        const tds = detailSelectedType === 'debit' ? (parseFloat(document.getElementById('detailTdsInput').value) || 0) : 0;
+        if (!c || !detailSelectedType || isNaN(amt) || amt <= 0) return;
+
+        state.transactions.push({
+          id: 'tx_' + Date.now(),
+          customerId: c.id,
+          type: detailSelectedType,
+          amount: Math.round(amt * 100) / 100,
+          tds: Math.round(tds * 100) / 100,
+          note: document.getElementById('detailNoteInput').value.trim(),
+          timestamp: Date.now()
+        });
+
+        if (detailSelectedType === 'credit' && document.getElementById('advanceDueCheckbox').checked) {
+          c.dueDate = advanceDateByMode(c.dueDate, c.dueMode || 'weekly');
+        }
+        if (detailSelectedType === 'debit' && tds > 0) {
+          c.tdsAmount = (c.tdsAmount || 0) + tds;
+        }
+
+        saveState();
+        e.target.reset();
+        e.target.classList.add('hidden');
+        renderCustomerDetailContent();
+        renderAll();
+        showToast('Transaction recorded');
+      });
+
+      // Reset Modal
+      const resetModal = document.getElementById('resetModal');
+      document.getElementById('openResetModalBtn').addEventListener('click', () => resetModal.classList.remove('hidden'));
+      document.getElementById('cancelResetBtn').addEventListener('click', () => resetModal.classList.add('hidden'));
+      document.getElementById('resetModalBackdrop').addEventListener('click', () => resetModal.classList.add('hidden'));
+      document.getElementById('confirmResetBtn').addEventListener('click', () => {
+        state.customers = [];
+        state.transactions = [];
+        saveState();
+        resetModal.classList.add('hidden');
+        renderAll();
+        showToast('All data cleared. Next ID: A001');
+      });
+      document.getElementById('reseedSampleBtn').addEventListener('click', () => {
+        seedSampleData();
+        resetModal.classList.add('hidden');
+        renderAll();
+        showToast('Sample data restored');
+      });
+
+      // Escape key closes modals
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          addModal.classList.add('hidden');
+          editModal.classList.add('hidden');
+          closeCustomerDetail();
+          closeCustomerStatement();
+          closeTxDetailPopup();
+          resetModal.classList.add('hidden');
+        }
+      });
+
+      // --- Initialize ---
+      loadState();
+      initPWA();
+      switchView('home');
+    })();
+  </script>
+</body>
+</html>
